@@ -53,7 +53,7 @@ namespace Nachtwache.Game.View
         // ------------------------------------------------------------------ model
         private void Build()
         {
-            var skin = Gfx.Lit("hollow_skin", new Color(0.86f, 0.84f, 0.8f), Gfx.Flesh(), 1.2f, 0.42f);
+            var skin = Gfx.Lit("hollow_skin", new Color(0.72f, 0.7f, 0.66f), Gfx.Flesh(), 1.2f, 0.36f);
             var dark = Gfx.Lit("hollow_void", Color.black, null, 1f, 0f);
             var tar = Gfx.Lit("hollow_tar", new Color(0.025f, 0.015f, 0.015f), null, 1f, 0.85f);
             var teeth = Gfx.Lit("hollow_teeth", new Color(0.7f, 0.64f, 0.48f), null, 1f, 0.55f);
@@ -372,10 +372,10 @@ namespace Nachtwache.Game.View
 
         private static Mesh BuildTorso()
         {
-            float[] ts = { 0f, 0.12f, 0.3f, 0.5f, 0.7f, 0.88f, 1f };
-            float[] rx = { 0.11f, 0.125f, 0.098f, 0.15f, 0.17f, 0.19f, 0.11f };
-            float[] rz = { 0.085f, 0.09f, 0.062f, 0.1f, 0.118f, 0.095f, 0.065f };
-            return Loft.Build("hollow_torso", 30, 18, (float t, out Vector3 c, out float x, out float z) =>
+            float[] ts = { 0f, 0.12f, 0.32f, 0.55f, 0.75f, 0.9f, 1f };
+            float[] rx = { 0.11f, 0.122f, 0.1f, 0.145f, 0.168f, 0.18f, 0.1f };
+            float[] rz = { 0.085f, 0.088f, 0.066f, 0.1f, 0.112f, 0.095f, 0.065f };
+            return Loft.Build("hollow_torso", 56, 24, (float t, out Vector3 c, out float x, out float z) =>
             {
                 c = new Vector3(0, t * 0.74f, -0.02f * Mathf.Sin(t * Mathf.PI));
                 x = Loft.Keys(t, ts, rx);
@@ -384,7 +384,14 @@ namespace Nachtwache.Game.View
             {
                 float front = Mathf.Sin(a), side = Mathf.Abs(Mathf.Cos(a));
                 float k = 1f;
-                if (t > 0.42f && t < 0.84f && front > -0.2f) k += 0.11f * Mathf.Pow(Mathf.Max(0f, Mathf.Sin((t - 0.42f) / 0.42f * Mathf.PI * 6f)), 3f); // ribs
+                // ribs: thin ridges that slope down towards the sternum, fading out at the back and the front centre
+                float ribT = t + front * 0.035f;
+                if (ribT > 0.44f && ribT < 0.84f && front > -0.5f)
+                {
+                    float rib = Mathf.Pow(Mathf.Max(0f, Mathf.Sin((ribT - 0.44f) / 0.4f * Mathf.PI * 7f)), 6f);
+                    float fade = Mathf.Clamp01((front + 0.5f) * 1.5f) * (1f - Mathf.Clamp01((front - 0.85f) * 6f));
+                    k += 0.06f * rib * fade;
+                }
                 if (t > 0.16f && t < 0.42f && front > 0f) k -= 0.2f * front * Mathf.Sin((t - 0.16f) / 0.26f * Mathf.PI); // sunken belly
                 if (front < -0.88f) k += 0.12f * Mathf.Max(0f, Mathf.Sin(t * Mathf.PI * 17f)); // vertebrae
                 if (t > 0.04f && t < 0.2f && side > 0.8f) k += 0.12f * Mathf.Sin((t - 0.04f) / 0.16f * Mathf.PI); // hip bones

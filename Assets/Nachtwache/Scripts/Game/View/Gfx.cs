@@ -206,13 +206,27 @@ namespace Nachtwache.Game.View
 
         public static Texture2D Wallpaper() => Make("wallpaper", 256, (x, y, s) =>
         {
-            float stripe = (x % 32) < 16 ? 1f : 0.88f;
-            float px = (x % 64) - 32f, py = (y % 64) - 32f;
-            float motif = Mathf.Abs(Mathf.Sin(px * 0.2f) * Mathf.Cos(py * 0.2f)) > 0.75f && Mathf.Abs(px) + Mathf.Abs(py) < 26 ? 0.82f : 1f;
+            // damask: a mirrored leaf/medallion motif on a half-drop repeat, thin pinstripes between
+            int cell = 64;
+            int col = x / cell;
+            float yy = (y + (col % 2) * cell / 2) % cell;
+            float px = Mathf.Abs((x % cell) - cell / 2f) / (cell / 2f), py = (yy - cell / 2f) / (cell / 2f);
+            float petal = Mathf.Abs(Mathf.Sin(py * 4.2f + px * 2.4f)) * (1f - px) - Mathf.Abs(py) * 0.55f;
+            float medallion = 1f - Mathf.Clamp01(Mathf.Abs(Mathf.Sqrt(px * px + py * py * 1.6f) - 0.38f) * 14f);
+            float motif = Mathf.Max(petal > 0.38f ? 1f : 0f, medallion);
+            float pin = (x % cell) == 0 || (x % cell) == 1 ? 1f : 0f;
+            float v = (1f - motif * 0.17f - pin * 0.12f) * (0.92f + Fbm(x, y, s, 32, 2, 5) * 0.08f);
+
+            // damp: blotches plus streaks running down
             float stain = Fbm(x, y, s, 3, 4, 41);
             float damp = Mathf.Clamp01((stain - 0.55f) * 3f);
-            float v = stripe * motif * (0.9f + Fbm(x, y, s, 32, 2, 5) * 0.1f);
+            float streak = Fbm(x * 6f, y * 0.25f, s, 8, 3, 43);
+            damp = Mathf.Max(damp, Mathf.Clamp01((streak - 0.66f) * 4f) * 0.8f);
             v *= 1f - damp * 0.45f;
+            // peeling: patches where the paper is gone, a dark lip around them
+            float peel = Fbm(x, y, s, 5, 4, 47);
+            if (peel > 0.7f) v = 0.62f + Fbm(x, y, s, 16, 2, 48) * 0.12f;
+            else if (peel > 0.675f) v *= 0.55f;
             if (y < 10) v *= 0.6f; // skirting shadow
             return new Color(v, v * 0.96f, v * 0.9f);
         });
@@ -334,10 +348,12 @@ namespace Nachtwache.Game.View
                 {
                     float dx = (x - s / 2f + 0.5f) / (s / 2f), dy = (y - s / 2f + 0.5f) / (s / 2f);
                     float r = Mathf.Sqrt(dx * dx + dy * dy);
-                    float core = Mathf.Clamp01(1f - r * 1.15f);
-                    float ring = Mathf.Exp(-Mathf.Pow((r - 0.55f) * 9f, 2)) * 0.25f;
-                    float dirt = 0.85f + Fbm(x, y, s, 6, 3, 141) * 0.15f;
-                    float v = Mathf.Clamp01((core * core * 1.2f + ring) * dirt);
+                    // a wide, even disc with a hot centre, a soft edge and a faint outer ring
+                    float disc = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.42f, 0.9f, r));
+                    float hot = Mathf.Pow(Mathf.Clamp01(1f - r * 2.2f), 2f) * 0.35f;
+                    float ring = Mathf.Exp(-Mathf.Pow((r - 0.62f) * 10f, 2)) * 0.18f;
+                    float dirt = 0.86f + Fbm(x, y, s, 6, 3, 141) * 0.14f;
+                    float v = Mathf.Clamp01((disc * 0.78f + hot + ring) * dirt);
                     if (r > 0.98f) v = 0;
                     byte b = (byte)(v * 255);
                     px[y * s + x] = new Color32(b, b, b, b);

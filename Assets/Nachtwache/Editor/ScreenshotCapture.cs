@@ -8,6 +8,7 @@ using Nachtwache.Core.Net;
 using Nachtwache.Core.Sim;
 using Nachtwache.Game;
 using Nachtwache.Game.Net;
+using Nachtwache.Game.View;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -107,6 +108,7 @@ namespace Nachtwache.EditorTools
             var net = Field<NetSession>(app, "_net");
             var game = Field<ClientGame>(app, "_game");
             var session = net?.Lobby?.Session;
+            DriveMate();
 
             switch (_step)
             {
@@ -190,7 +192,51 @@ namespace Nachtwache.EditorTools
                 PlaceEnemy(s, 1, 21.5f, 26.9f, South, EnemyState.Attack, 0f);
             }),
             new Shot("09_gegner_profil", 2.5, (s, g) => PlaceEnemy(s, 1, 22.0f, 25.6f, East, EnemyState.Passive, 1.2f)),
+            // a teammate (stand-in avatar, driven by this script)
+            new Shot("10_mitspieler_halle", 2.6, (s, g) =>
+            {
+                HideEnemy(s);
+                PlacePlayer(s, g, 1, 21.5f, 28.6f, North);
+                g.Local.FlashlightOn = true;
+                SpawnMate(g, 1, new Vector3(21.1f, 0, 21.6f), new Vector3(0, 0, 1.3f), South, -0.12f, PlayerFlags.Light | PlayerFlags.Moving);
+            }),
+            new Shot("11_mitspieler_keller_duckt", 2.0, (s, g) =>
+            {
+                PlacePlayer(s, g, 0, 2.5f, 11.5f, East);
+                g.Local.FlashlightOn = true;
+                SpawnMate(g, 0, new Vector3(5.4f, 0, 11.2f), Vector3.zero, West, 0.05f, PlayerFlags.Light | PlayerFlags.Crouch);
+            }),
+            new Shot("12_mitspieler_seite", 2.6, (s, g) =>
+            {
+                PlacePlayer(s, g, 1, 21.5f, 28.6f, North);
+                SpawnMate(g, 1, new Vector3(19.4f, 0, 25.6f), new Vector3(1.5f, 0, 0), East, -0.25f, PlayerFlags.Light | PlayerFlags.Moving);
+            }),
         };
+
+        // ---- stand-in teammate
+        private static AvatarView _mate;
+        private static Vector3 _mateFrom, _mateVel;
+        private static float _mateYaw, _matePitch, _mateT0;
+
+        private static void SpawnMate(ClientGame g, int storey, Vector3 from, Vector3 vel, float yaw, float pitch, PlayerFlags flags)
+        {
+            if (_mate != null) UnityEngine.Object.Destroy(_mate.gameObject);
+            _mate = AvatarView.Create(99, "Mitspieler", new Color(0.62f, 0.28f, 0.22f), g.transform);
+            _mateFrom = new Vector3(from.x, GameConst.FloorY(storey), from.z);
+            _mateVel = vel;
+            _mateYaw = yaw;
+            _matePitch = pitch;
+            _mateT0 = Time.time;
+            _mate.Flags = flags;
+        }
+
+        private static void DriveMate()
+        {
+            if (_mate == null) return;
+            float t = Time.time;
+            _mate.Buffer.Add(t, _mateFrom + _mateVel * (t - _mateT0), _mateYaw, _matePitch);
+            _mate.Render(t, Time.deltaTime);
+        }
 
         private static void HideEnemy(GameSession session)
         {
