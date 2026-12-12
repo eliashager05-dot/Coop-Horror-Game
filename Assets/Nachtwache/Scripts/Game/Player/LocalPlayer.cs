@@ -27,6 +27,7 @@ namespace Nachtwache.Game.Player
     {
         public Camera Camera;
         public Light Flashlight;
+        public ScreenFx Fx;
         public bool FlashlightOn = true;
         public bool InputBlocked;
         public InteractTarget Target;
@@ -70,6 +71,8 @@ namespace Nachtwache.Game.Player
             Camera.fieldOfView = g.Settings.Fov;
             Camera.renderingPath = RenderingPath.Forward;
             camGo.AddComponent<AudioListener>();
+            Fx = camGo.AddComponent<ScreenFx>();
+            Fx.enabled = Fx.enabled && g.Settings.ScreenEffects;
 
             var fl = new GameObject("Flashlight");
             fl.transform.SetParent(camGo.transform, false);

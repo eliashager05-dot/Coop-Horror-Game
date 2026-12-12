@@ -351,6 +351,9 @@ namespace Nachtwache.Game
             _settings.InvertY = GUI.Toggle(new Rect(x, y, w, 30 * s), _settings.InvertY, "  Maus-Y invertieren", UiKit.Label);
             y += 36 * s;
             _settings.VoiceEnabled = GUI.Toggle(new Rect(x, y, w, 30 * s), _settings.VoiceEnabled, "  Mikrofon-Aktivität [V] (Sprechen macht Lärm – Sprachübertragung folgt)", UiKit.Label);
+            y += 36 * s;
+            _settings.ScreenEffects = GUI.Toggle(new Rect(x, y, w, 30 * s), _settings.ScreenEffects, "  Bildeffekte (Filmkorn, Vignette, Farblook)", UiKit.Label);
+            if (_game != null && _game.Local != null && _game.Local.Fx != null) _game.Local.Fx.enabled = _settings.ScreenEffects;
             y += 44 * s;
             GUI.Label(new Rect(x, y, w, 28 * s), "Schatten", UiKit.Small);
             y += 28 * s;
