@@ -189,12 +189,30 @@ namespace Nachtwache.Game.View
             {
                 B(_darkWood).Wall(p0, p1, y0, y0 + 0.95f, n, 1f);
                 B(mat).Wall(p0, p1, y0 + 0.95f, y1, n, 0.7f);
+                Trim(_darkWood, p0, p1, n, y0 + 0.92f, y0 + 0.99f, 0.028f); // chair rail
             }
             else B(mat).Wall(p0, p1, bottom, y1, n, 0.7f);
+
+            // skirting boards and crown moulding give the rooms their edges (not in the cellar)
+            if (s >= 1 && bottom == y0) Trim(_darkWood, p0, p1, n, y0, y0 + (wainscot ? 0.16f : 0.12f), 0.022f);
+            if (s == 1)
+            {
+                Trim(wainscot ? _darkWood : _plaster, p0, p1, n, y1 - 0.12f, y1, 0.03f);
+                Trim(wainscot ? _darkWood : _plaster, p0, p1, n, y1 - 0.16f, y1 - 0.12f, 0.016f);
+            }
 
             // windows on outer walls (ground floor + attic)
             bool outer = _map.KindAt(s, x - dx, z - dz) == CellKind.Void || !_map.InBounds(x - dx, z - dz);
             if (outer && s >= 1 && nk == CellKind.Floor && Hash(x, z, s) < 0.22f) AddWindow(s, p0, p1, n, y0);
+        }
+
+        /// <summary>A strip along a wall face, standing out by depth; overlaps the neighbours so outer corners close.</summary>
+        private void Trim(Material m, Vector3 p0, Vector3 p1, Vector3 n, float ya, float yb, float depth)
+        {
+            var along = (p1 - p0).normalized * depth;
+            var a = p0 - along;
+            var b = p1 + along + n * depth;
+            B(m).Box(new Vector3(Mathf.Min(a.x, b.x), ya, Mathf.Min(a.z, b.z)), new Vector3(Mathf.Max(a.x, b.x), yb, Mathf.Max(a.z, b.z)), 1f, false);
         }
 
         private static float Hash(int x, int z, int s)

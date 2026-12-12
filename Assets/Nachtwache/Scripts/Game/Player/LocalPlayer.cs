@@ -79,11 +79,11 @@ namespace Nachtwache.Game.Player
             fl.transform.localPosition = new Vector3(0.18f, -0.18f, 0.1f);
             Flashlight = fl.AddComponent<Light>();
             Flashlight.type = LightType.Spot;
-            Flashlight.range = 22f;
+            Flashlight.range = 24f;
             Flashlight.spotAngle = 62f;
-            Flashlight.innerSpotAngle = 22f;
+            Flashlight.innerSpotAngle = 38f;
             Flashlight.color = new Color(1f, 0.95f, 0.86f);
-            Flashlight.intensity = 2.6f;
+            Flashlight.intensity = 3.5f;
             Flashlight.shadows = g.Settings.ShadowQuality > 0 ? LightShadows.Soft : LightShadows.None;
             Flashlight.shadowStrength = 0.95f;
             Flashlight.shadowBias = 0.02f;
@@ -183,7 +183,7 @@ namespace Nachtwache.Game.Player
             bool lightAvailable = me.Battery > 0.01f && alive && !hidden;
             Flashlight.enabled = FlashlightOn && lightAvailable;
             float level = Mathf.Clamp01(me.Battery / 25f);
-            float inten = 2.6f * Mathf.Lerp(0.35f, 1f, level);
+            float inten = 3.5f * Mathf.Lerp(0.35f, 1f, level);
             if (me.Battery < 12f)
             {
                 _flickerT -= dt;
