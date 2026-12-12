@@ -1,7 +1,10 @@
 {
     "name": "Nachtwache.Editor",
     "rootNamespace": "Nachtwache.EditorTools",
-    "references": [],
+    "references": [
+        "Nachtwache.Core",
+        "Nachtwache.Game"
+    ],
     "includePlatforms": [
         "Editor"
     ],

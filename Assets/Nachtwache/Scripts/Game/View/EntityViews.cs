@@ -136,7 +136,10 @@ namespace Nachtwache.Game.View
             shape.rotation = new Vector3(90, 0, 0);
             var vel = ps.velocityOverLifetime;
             vel.enabled = true;
+            // all three axes must use the same curve mode (TwoConstants), otherwise Unity warns every frame
+            vel.x = new ParticleSystem.MinMaxCurve(0f, 0f);
             vel.y = new ParticleSystem.MinMaxCurve(0.15f, 0.45f);
+            vel.z = new ParticleSystem.MinMaxCurve(0f, 0f);
             var col = ps.colorOverLifetime;
             col.enabled = true;
             var g = new Gradient();

@@ -1,0 +1,39 @@
+# Runs the Unity editor in batch mode for this project.
+#   .\Tools\Unity\run-unity.ps1 compile       import + compile, then quit
+#   .\Tools\Unity\run-unity.ps1 tests         run the EditMode tests (results in Logs/editmode-results.xml)
+#   .\Tools\Unity\run-unity.ps1 screenshots   play the game and capture screenshots into Screenshots/
+# Logs go to Logs/unity-<mode>.log. Set $env:UNITY_EXE to override the editor path.
+param(
+    [Parameter(Mandatory = $true)][ValidateSet('compile', 'tests', 'screenshots')][string]$Mode
+)
+
+$ErrorActionPreference = 'Stop'
+$project = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$unity = $env:UNITY_EXE
+if (-not $unity) { $unity = 'E:\Unity\Editor\Unity.exe' }
+if (-not (Test-Path $unity)) { throw "Unity nicht gefunden: $unity (UNITY_EXE setzen)" }
+
+$logDir = Join-Path $project 'Logs'
+New-Item -ItemType Directory -Force $logDir | Out-Null
+$log = Join-Path $logDir "unity-$Mode.log"
+
+$unityArgs = @('-batchmode', '-projectPath', $project, '-logFile', $log)
+switch ($Mode) {
+    'compile' { $unityArgs += @('-nographics', '-quit') }
+    'tests' {
+        $unityArgs += @('-nographics', '-runTests', '-testPlatform', 'EditMode',
+            '-testResults', (Join-Path $logDir 'editmode-results.xml'))
+    }
+    # needs a graphics device: no -nographics; the method quits the editor itself
+    'screenshots' { $unityArgs += @('-executeMethod', 'Nachtwache.EditorTools.ScreenshotCapture.Run') }
+}
+
+$sw = [Diagnostics.Stopwatch]::StartNew()
+# not -Wait: that also waits for helpers Unity leaves running (compiler server, licensing client)
+$p = Start-Process -FilePath $unity -ArgumentList $unityArgs -PassThru -NoNewWindow
+$null = $p.Handle # keep a handle so ExitCode is available after exit
+$p.WaitForExit()
+$code = $p.ExitCode
+"Unity ($Mode) beendet mit Code $code nach $([int]$sw.Elapsed.TotalSeconds) s. Log: $log"
+Set-Content -Path (Join-Path $logDir "unity-$Mode.exitcode") -Value $code
+exit $code

@@ -99,6 +99,10 @@ docs/                Architektur und Spieldesign
 ## Tests
 
 - **In Unity:** *Window → General → Test Runner → EditMode → Run All*.
+- **Unity im Batchmode** (Editor-Pfad über `UNITY_EXE`, Standard `E:\Unity\Editor\Unity.exe`):
+  `.\Tools\Unity\run-unity.ps1 compile`, `… tests` oder `… screenshots`. `tests` schreibt
+  `Logs/editmode-results.xml`; `screenshots` startet eine Solo-Partie und legt Bilder von
+  Eingangshalle, Keller und Gegner in `Screenshots/` ab (auch im Menü *Nachtwache → Screenshots aufnehmen*).
 - **Ohne Unity** (z. B. CI): `dotnet test Tools/CoreTests` – 27 Tests, u. a. ein kompletter
   automatisierter Spieldurchlauf bis zum Sieg, Gefangennahme/Befreiung, KI-Verhalten,
   Lobby/Beitritt/Host-Wechsel und Schutz gegen fehlerhafte Pakete.
@@ -110,7 +114,7 @@ docs/                Architektur und Spieldesign
 | Bereich | Status |
 |---|---|
 | Spielkern (Regeln, KI, Rätsel, Lobby, Protokoll) | fertig, automatisiert getestet |
-| Unity-Schicht (Grafik, Steuerung, Audio, UI, Netzwerk) | vollständig geschrieben und gegen die UnityEngine-Referenzassemblies **kompiliert**; in dieser Entwicklungsumgebung war **kein Unity-Editor verfügbar**, daher konnte sie hier **nicht im Editor gestartet** werden. Erste Starts können Feintuning bei Helligkeit, Lichtstärken oder Lautstärken erfordern. |
+| Unity-Schicht (Grafik, Steuerung, Audio, UI, Netzwerk) | kompiliert in Unity 6000.0.32f1 ohne Fehler und Warnungen; eine Solo-Partie startet im Editor (automatisierter Screenshot-Lauf ohne Fehler im Log). Steuerung, Audio und Mehrspieler über das Netzwerk wurden noch **nicht von Hand** durchgespielt; Helligkeit, Lichtstärken und Lautstärken brauchen evtl. Feintuning. |
 | Internet-Spiel | nur direkte IP (LAN, Portweiterleitung, VPN). Unity Relay/Lobby-Dienste sind nicht angebunden (Andockstelle: `NetSession`). |
 | Beitreten während einer Partie / Wiederverbinden | nicht unterstützt (wird mit Meldung abgelehnt) |
 | Host verlässt das Spiel | Partie endet für alle (kein Host-Wechsel auf Transportebene) |
