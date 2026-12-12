@@ -296,6 +296,43 @@ namespace Nachtwache.Game.View
             return new Color(r, g, b, 1f);
         });
 
+        /// <summary>Sturdy work fabric: twill, panel seams with stitching, rubbed and dirty patches.</summary>
+        public static Texture2D Workwear() => Make("workwear", 256, (x, y, s) =>
+        {
+            float twill = ((x + y) % 6 < 3) ? 1f : 0.93f;
+            float n = Fbm(x, y, s, 16, 3, 151);
+            float v = twill * (0.8f + n * 0.22f);
+            int sx = x % 128, sy = y % 128;
+            if (sx < 2 || sy < 2) v *= 0.62f; // seam
+            else if ((sx == 5 || sy == 5) && ((x + y) / 4) % 2 == 0) v *= 0.8f; // stitching
+            float wear = Fbm(x, y, s, 4, 4, 153);
+            if (wear > 0.62f) v *= 1.08f; // rubbed lighter
+            float dirt = Mathf.Clamp01((Fbm(x, y, s, 6, 3, 157) - 0.58f) * 3f);
+            v *= 1f - dirt * 0.3f;
+            return new Color(v, v, v * 0.97f);
+        });
+
+        /// <summary>Subtle skin variation (tinted by the material colour).</summary>
+        public static Texture2D Skin() => Make("skin", 128, (x, y, s) =>
+        {
+            float n = Fbm(x, y, s, 8, 4, 161);
+            float v = 0.92f + n * 0.1f;
+            return new Color(v, v * 0.98f, v * 0.97f);
+        });
+
+        /// <summary>Hair strands running along the texture's v axis.</summary>
+        public static Texture2D Hair() => Make("hair", 128, (x, y, s) =>
+        {
+            const int rows = 4;
+            int row = y * rows / s;
+            float f = (y * rows % s) / (float)s;
+            f = f * f * (3 - 2 * f);
+            float strand = Mathf.Lerp(Hash(x / 2, row, 171), Hash(x / 2, (row + 1) % rows, 171), f);
+            float fine = Hash(x, 0, 173);
+            float v = 0.7f + strand * 0.35f + fine * 0.12f;
+            return new Color(v, v, v);
+        });
+
         public static Texture2D Fabric() => Make("fabric", 128, (x, y, s) =>
         {
             float weave = ((x % 4 < 2) ^ (y % 4 < 2)) ? 0.92f : 1f;
