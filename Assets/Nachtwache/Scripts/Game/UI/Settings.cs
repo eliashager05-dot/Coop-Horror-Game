@@ -16,6 +16,7 @@ namespace Nachtwache.Game.UI
         public float Fov = 75f;
         public int ShadowQuality = 2; // 0 off, 1 low, 2 high
         public bool VoiceEnabled;
+        public bool ScreenEffects = true; // grain, vignette, grading
 
         public static Settings Load()
         {
@@ -32,6 +33,7 @@ namespace Nachtwache.Game.UI
                 Fov = PlayerPrefs.GetFloat("nw.fov", 75f),
                 ShadowQuality = PlayerPrefs.GetInt("nw.shadow", 2),
                 VoiceEnabled = PlayerPrefs.GetInt("nw.voice", 0) == 1,
+                ScreenEffects = PlayerPrefs.GetInt("nw.fx", 1) == 1,
             };
             return s;
         }
@@ -49,6 +51,7 @@ namespace Nachtwache.Game.UI
             PlayerPrefs.SetFloat("nw.fov", Fov);
             PlayerPrefs.SetInt("nw.shadow", ShadowQuality);
             PlayerPrefs.SetInt("nw.voice", VoiceEnabled ? 1 : 0);
+            PlayerPrefs.SetInt("nw.fx", ScreenEffects ? 1 : 0);
             PlayerPrefs.Save();
         }
 

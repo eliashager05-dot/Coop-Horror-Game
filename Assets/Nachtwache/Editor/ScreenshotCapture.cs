@@ -125,47 +125,77 @@ namespace Nachtwache.EditorTools
                     session.Enemy.Frozen = true;
                     session.Director.Frozen = true;
                     session.GraceUntil = float.MaxValue;
-                    // the enemy starts in the cellar vault – park it far away from the first shots
-                    session.Enemy.Teleport(2, 36.5f, 8.5f);
-                    session.Enemy.Visible = false;
-                    PlacePlayer(session, game, 1, 21.5f, 28.8f, MathF.PI); // entrance hall, looking into the house
-                    Next();
-                    return;
-                case 3:
-                    if (Since < 2.0) return;
-                    Shoot(game, "01_eingangshalle");
-                    PlacePlayer(session, game, 1, 23.5f, 22.0f, 0f); // turned around: towards the portal
-                    Next();
-                    return;
-                case 4:
-                    if (Since < 1.5) return;
-                    Shoot(game, "02_eingangshalle_portal");
-                    // cellar corridor (unpowered – only the flashlight)
-                    PlacePlayer(session, game, 0, 2.5f, 11.5f, MathF.PI / 2f);
                     game.Local.FlashlightOn = true;
+                    Shots[0].Setup(session, game);
                     Next();
                     return;
-                case 5:
-                    if (Since < 2.0) return;
-                    Shoot(game, "03_keller_taschenlampe");
-                    // the Hollow at the end of the flashlight beam
-                    PlaceEnemy(session, 0, 8.5f, 11.5f, -MathF.PI / 2f, EnemyState.Observe);
-                    Next();
+                default: // one shot per step: wait, capture, set up the next one
+                {
+                    int idx = _step - 3;
+                    if (Since < Shots[idx].Wait) return;
+                    Shoot(game, Shots[idx].Name);
+                    if (idx + 1 < Shots.Length)
+                    {
+                        Shots[idx + 1].Setup(session, game);
+                        Next();
+                    }
+                    else Finish();
                     return;
-                case 6:
-                    if (Since < 2.5) return;
-                    Shoot(game, "04_gegner_keller");
-                    // and close up in the lit entrance hall, hunting
-                    PlacePlayer(session, game, 1, 21.5f, 28.5f, MathF.PI);
-                    PlaceEnemy(session, 1, 21.5f, 25.2f, 0f, EnemyState.Hunt);
-                    Next();
-                    return;
-                case 7:
-                    if (Since < 2.5) return;
-                    Shoot(game, "05_gegner_halle");
-                    Finish();
-                    return;
+                }
             }
+        }
+
+        private struct Shot
+        {
+            public string Name;
+            public double Wait;
+            public Action<GameSession, ClientGame> Setup;
+
+            public Shot(string name, double wait, Action<GameSession, ClientGame> setup)
+            {
+                Name = name;
+                Wait = wait;
+                Setup = setup;
+            }
+        }
+
+        private const float East = MathF.PI / 2f, West = -MathF.PI / 2f, North = MathF.PI, South = 0f;
+
+        private static readonly Shot[] Shots =
+        {
+            // the house (the enemy parked out of sight in the attic)
+            new Shot("01_eingangshalle", 2.0, (s, g) =>
+            {
+                HideEnemy(s);
+                PlacePlayer(s, g, 1, 21.5f, 28.8f, North);
+            }),
+            new Shot("02_eingangshalle_portal", 1.5, (s, g) => PlacePlayer(s, g, 1, 23.5f, 22.0f, South)),
+            new Shot("03_keller_taschenlampe", 2.0, (s, g) => PlacePlayer(s, g, 0, 2.5f, 11.5f, East)),
+            // the Hollow
+            new Shot("04_gegner_keller", 3.0, (s, g) => PlaceEnemy(s, 0, 8.5f, 11.5f, West, EnemyState.Observe, 0f)),
+            new Shot("05_gegner_halle_jagd", 2.5, (s, g) =>
+            {
+                PlacePlayer(s, g, 1, 21.5f, 28.5f, North);
+                PlaceEnemy(s, 1, 21.5f, 25.2f, South, EnemyState.Hunt, 3.5f);
+            }),
+            new Shot("06_gegner_beobachtet_nah", 3.5, (s, g) =>
+            {
+                PlacePlayer(s, g, 0, 2.5f, 11.5f, East);
+                PlaceEnemy(s, 0, 4.8f, 11.5f, West, EnemyState.Observe, 0f);
+            }),
+            new Shot("07_gegner_jagd_keller", 2.0, (s, g) => PlaceEnemy(s, 0, 6.2f, 11.5f, West, EnemyState.Hunt, 4f)),
+            new Shot("08_gegner_angriff", 2.0, (s, g) =>
+            {
+                PlacePlayer(s, g, 1, 21.5f, 28.5f, North);
+                PlaceEnemy(s, 1, 21.5f, 26.9f, South, EnemyState.Attack, 0f);
+            }),
+            new Shot("09_gegner_profil", 2.5, (s, g) => PlaceEnemy(s, 1, 22.0f, 25.6f, East, EnemyState.Passive, 1.2f)),
+        };
+
+        private static void HideEnemy(GameSession session)
+        {
+            session.Enemy.Teleport(2, 36.5f, 8.5f);
+            session.Enemy.Visible = false;
         }
 
         private static void PlacePlayer(GameSession session, ClientGame game, int storey, float x, float z, float yaw)
@@ -176,14 +206,15 @@ namespace Nachtwache.EditorTools
             game.Local.Correct(new CorrectMsg { X = p.X, Y = p.Y, Z = p.Z, HasYaw = true, Yaw = yaw });
         }
 
-        private static void PlaceEnemy(GameSession session, int storey, float x, float z, float yaw, EnemyState state)
+        /// <summary>Places the (frozen) enemy; a speed &gt; 0 makes the client animate its gait in place.</summary>
+        private static void PlaceEnemy(GameSession session, int storey, float x, float z, float yaw, EnemyState state, float speed)
         {
             var e = session.Enemy;
             e.Teleport(storey, x, z);
             e.Yaw = yaw;
             e.Visible = true;
             e.ForceState(state);
-            e.SpeedNow = 0f;
+            e.SpeedNow = speed;
         }
 
         private static void Shoot(ClientGame game, string name)
@@ -234,7 +265,7 @@ namespace Nachtwache.EditorTools
             File.WriteAllText(Path.Combine(OutDir, "report.txt"), sb.ToString());
             Debug.Log("[Screenshots] fertig\n" + sb);
 
-            bool ok = Taken.Count == 5 && Problems.Count == 0;
+            bool ok = Taken.Count == Shots.Length && Problems.Count == 0;
             EditorApplication.isPlaying = false;
             if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
         }

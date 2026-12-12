@@ -266,6 +266,22 @@ namespace Nachtwache.Game.View
             return new Color(v, v * 0.8f, v * 0.62f);
         });
 
+        /// <summary>Pale, mottled dead skin with thin dark veins and grime (the Hollow).</summary>
+        public static Texture2D Flesh() => Make("flesh", 256, (x, y, s) =>
+        {
+            float mottle = Fbm(x, y, s, 6, 4, 41);
+            float veinA = 1f - Mathf.Clamp01(Mathf.Abs(Fbm(x, y, s, 5, 3, 57) - 0.5f) * 26f);
+            float veinB = 1f - Mathf.Clamp01(Mathf.Abs(Fbm(x, y, s, 9, 2, 61) - 0.5f) * 34f);
+            float vein = Mathf.Max(veinA, veinB * 0.6f);
+            float grime = Mathf.Clamp01((Fbm(x, y, s, 3, 4, 73) - 0.52f) * 3.2f);
+            float pores = Hash(x, y, 83) < 0.04f ? 0.06f : 0f;
+            float v = 0.8f + (mottle - 0.5f) * 0.38f - pores;
+            float r = v - vein * 0.26f - grime * 0.42f;
+            float g = v * 0.97f - vein * 0.2f - grime * 0.46f;
+            float b = v * 0.94f - vein * 0.07f - grime * 0.5f;
+            return new Color(r, g, b, 1f);
+        });
+
         public static Texture2D Fabric() => Make("fabric", 128, (x, y, s) =>
         {
             float weave = ((x % 4 < 2) ^ (y % 4 < 2)) ? 0.92f : 1f;

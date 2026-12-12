@@ -492,6 +492,7 @@ namespace Nachtwache.Game
             float chant = Objects.RitualActive && !Objects.RitualDone ? 1f : 0f;
             if (Ended) { tension = hunt = heart = chant = 0f; }
             Audio.SetMood(tension, hunt, heart, 0f);
+            if (Local.Fx != null) Local.Fx.Fear = alive && !Ended ? Mathf.Max(near, hunt * 0.75f, st == EnemyState.Observe ? near * 0.8f : 0f) : 0f;
             if (_chant != null) _chant.volume = Mathf.MoveTowards(_chant.volume, chant * Settings.MusicVolume, dt * 0.5f);
 
             // enemy loops / steps
