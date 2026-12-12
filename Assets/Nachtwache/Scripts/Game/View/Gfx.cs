@@ -1,0 +1,341 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Nachtwache.Game.View
+{
+    /// <summary>
+    /// Procedural textures and material factory. Everything visual is generated at runtime,
+    /// the project ships no binary art assets. Works with the Built-in pipeline (Standard
+    /// shader) and falls back to URP/Lit when a URP asset is active.
+    /// </summary>
+    public static class Gfx
+    {
+        private static Shader _lit;
+        private static bool _urp;
+        private static readonly Dictionary<string, Material> Cache = new Dictionary<string, Material>();
+        private static readonly Dictionary<string, Texture2D> TexCache = new Dictionary<string, Texture2D>();
+
+        public static bool IsUrp { get { EnsureShader(); return _urp; } }
+
+        private static void EnsureShader()
+        {
+            if (_lit != null) return;
+            _urp = GraphicsSettings.defaultRenderPipeline != null || QualitySettings.renderPipeline != null;
+            var baseMat = Resources.Load<Material>("Nachtwache/NW_Lit");
+            if (!_urp && baseMat != null) _lit = baseMat.shader;
+            if (_lit == null && _urp) _lit = Shader.Find("Universal Render Pipeline/Lit");
+            if (_lit == null) _lit = Shader.Find("Standard");
+            if (_lit == null) _lit = Shader.Find("Diffuse");
+            if (_lit == null) Debug.LogError("[Gfx] Kein Lit-Shader gefunden.");
+        }
+
+        // ------------------------------------------------------------------ materials
+        public static Material Lit(string key, Color color, Texture2D tex = null, float tiling = 1f, float smoothness = 0.08f)
+        {
+            string k = $"lit|{key}|{ColorUtility.ToHtmlStringRGBA(color)}|{tiling}";
+            if (Cache.TryGetValue(k, out var m)) return m;
+            EnsureShader();
+            m = new Material(_lit) { name = key, color = color };
+            if (tex != null)
+            {
+                m.mainTexture = tex;
+                m.mainTextureScale = new Vector2(tiling, tiling);
+            }
+            SetSmooth(m, smoothness);
+            m.enableInstancing = true;
+            Cache[k] = m;
+            return m;
+        }
+
+        /// <summary>Self-illuminated material (lamp bulbs, eyes, glowing items).</summary>
+        public static Material Glow(string key, Color baseColor, Color emission)
+        {
+            string k = $"glow|{key}|{ColorUtility.ToHtmlStringRGBA(baseColor)}|{ColorUtility.ToHtmlStringRGBA(emission)}";
+            if (Cache.TryGetValue(k, out var m)) return m;
+            EnsureShader();
+            m = new Material(_lit) { name = key, color = baseColor };
+            SetEmission(m, emission);
+            SetSmooth(m, 0.4f);
+            Cache[k] = m;
+            return m;
+        }
+
+        /// <summary>A unique (non-cached) emissive material that can be animated.</summary>
+        public static Material GlowInstance(string key, Color baseColor, Color emission)
+        {
+            EnsureShader();
+            var m = new Material(_lit) { name = key, color = baseColor };
+            SetEmission(m, emission);
+            return m;
+        }
+
+        public static void SetEmission(Material m, Color emission)
+        {
+            m.EnableKeyword("_EMISSION");
+            m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            m.SetColor("_EmissionColor", emission);
+        }
+
+        private static void SetSmooth(Material m, float s)
+        {
+            if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", s);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", s);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+        }
+
+        /// <summary>Alpha-blended material (dust motes, fog sheets, glow sprites).</summary>
+        public static Material Fade(string key, Color color, Texture2D tex = null, bool additive = false)
+        {
+            string k = $"fade|{key}|{ColorUtility.ToHtmlStringRGBA(color)}|{additive}";
+            if (Cache.TryGetValue(k, out var m)) return m;
+            EnsureShader();
+            var res = Resources.Load<Material>("Nachtwache/NW_Fade");
+            m = res != null && !_urp ? new Material(res) : new Material(_lit);
+            m.name = key;
+            m.color = color;
+            if (tex != null) m.mainTexture = tex;
+            if (_urp)
+            {
+                m.SetFloat("_Surface", 1f);
+                m.SetFloat("_Blend", additive ? 2f : 0f);
+                m.SetOverrideTag("RenderType", "Transparent");
+                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            }
+            else
+            {
+                m.SetFloat("_Mode", 2f);
+                m.SetOverrideTag("RenderType", "Transparent");
+                m.EnableKeyword("_ALPHABLEND_ON");
+                m.DisableKeyword("_ALPHATEST_ON");
+                m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            }
+            m.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            m.SetInt("_DstBlend", additive ? (int)BlendMode.One : (int)BlendMode.OneMinusSrcAlpha);
+            m.SetInt("_ZWrite", 0);
+            m.renderQueue = (int)RenderQueue.Transparent;
+            if (additive)
+            {
+                SetEmission(m, color);
+            }
+            SetSmooth(m, 0f);
+            Cache[k] = m;
+            return m;
+        }
+
+        // ------------------------------------------------------------------ noise
+        private static float Hash(int x, int y, int seed)
+        {
+            unchecked
+            {
+                uint h = (uint)(x * 374761393 + y * 668265263 + seed * 2246822519);
+                h = (h ^ (h >> 13)) * 1274126177u;
+                h ^= h >> 16;
+                return (h & 0xffffff) / 16777215f;
+            }
+        }
+
+        /// <summary>Tileable value noise, period in cells.</summary>
+        private static float ValueNoise(float x, float y, int period, int seed)
+        {
+            int x0 = Mathf.FloorToInt(x), y0 = Mathf.FloorToInt(y);
+            float fx = x - x0, fy = y - y0;
+            fx = fx * fx * (3 - 2 * fx);
+            fy = fy * fy * (3 - 2 * fy);
+            int ax = ((x0 % period) + period) % period, ay = ((y0 % period) + period) % period;
+            int bx = (ax + 1) % period, by = (ay + 1) % period;
+            float a = Hash(ax, ay, seed), b = Hash(bx, ay, seed), c = Hash(ax, by, seed), d = Hash(bx, by, seed);
+            return Mathf.Lerp(Mathf.Lerp(a, b, fx), Mathf.Lerp(c, d, fx), fy);
+        }
+
+        /// <summary>Fractal tileable noise over a texture of given size (u,v in pixels).</summary>
+        private static float Fbm(float u, float v, int size, int baseCells, int octaves, int seed)
+        {
+            float sum = 0, amp = 0.5f, norm = 0;
+            int cells = baseCells;
+            for (int o = 0; o < octaves; o++)
+            {
+                sum += ValueNoise(u / size * cells, v / size * cells, cells, seed + o * 31) * amp;
+                norm += amp;
+                amp *= 0.5f;
+                cells *= 2;
+            }
+            return sum / norm;
+        }
+
+        private static Texture2D NewTex(string name, int size)
+        {
+            return new Texture2D(size, size, TextureFormat.RGBA32, true)
+            {
+                name = name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4,
+            };
+        }
+
+        private delegate Color PixelFn(int x, int y, int size);
+
+        private static Texture2D Make(string name, int size, PixelFn fn)
+        {
+            if (TexCache.TryGetValue(name, out var cached)) return cached;
+            var t = NewTex(name, size);
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                    px[y * size + x] = fn(x, y, size);
+            t.SetPixels32(px);
+            t.Apply(true, true);
+            TexCache[name] = t;
+            return t;
+        }
+
+        // ------------------------------------------------------------------ textures (grayscale-ish, tinted by material colour)
+        public static Texture2D FloorBoards() => Make("floorboards", 256, (x, y, s) =>
+        {
+            const int plank = 32;
+            int row = y / plank;
+            float offset = Hash(row, 0, 7) * s;
+            float u = (x + offset) % s;
+            int seg = (int)(u / 128f);
+            float grain = Fbm(u * 0.25f, y * 4f, s, 4, 3, 11 + row) * 0.5f + Fbm(u, y, s, 16, 2, 3) * 0.5f;
+            float tone = 0.62f + Hash(row, seg, 9) * 0.28f;
+            float v = tone * (0.75f + grain * 0.4f);
+            if (y % plank < 2 || (u % 128f) < 1.5f) v *= 0.35f;
+            float wear = Fbm(x, y, s, 3, 3, 99);
+            v *= 0.85f + wear * 0.25f;
+            return new Color(v, v * 0.82f, v * 0.64f);
+        });
+
+        public static Texture2D Wallpaper() => Make("wallpaper", 256, (x, y, s) =>
+        {
+            float stripe = (x % 32) < 16 ? 1f : 0.88f;
+            float px = (x % 64) - 32f, py = (y % 64) - 32f;
+            float motif = Mathf.Abs(Mathf.Sin(px * 0.2f) * Mathf.Cos(py * 0.2f)) > 0.75f && Mathf.Abs(px) + Mathf.Abs(py) < 26 ? 0.82f : 1f;
+            float stain = Fbm(x, y, s, 3, 4, 41);
+            float damp = Mathf.Clamp01((stain - 0.55f) * 3f);
+            float v = stripe * motif * (0.9f + Fbm(x, y, s, 32, 2, 5) * 0.1f);
+            v *= 1f - damp * 0.45f;
+            if (y < 10) v *= 0.6f; // skirting shadow
+            return new Color(v, v * 0.96f, v * 0.9f);
+        });
+
+        public static Texture2D Stone() => Make("stone", 256, (x, y, s) =>
+        {
+            const int bh = 32, bw = 64;
+            int row = y / bh;
+            int ox = row % 2 == 0 ? 0 : bw / 2;
+            int bx = (x + ox) % s / bw;
+            bool mortar = y % bh < 3 || (x + ox) % bw < 3;
+            float tone = 0.55f + Hash(bx, row, 17) * 0.3f;
+            float n = Fbm(x, y, s, 8, 4, 23);
+            float v = mortar ? 0.25f + n * 0.1f : tone * (0.7f + n * 0.5f);
+            return new Color(v, v * 0.97f, v * 0.92f);
+        });
+
+        public static Texture2D RoughStone() => Make("roughstone", 256, (x, y, s) =>
+        {
+            float n = Fbm(x, y, s, 6, 5, 61);
+            float c = Fbm(x, y, s, 24, 2, 62);
+            float v = 0.35f + n * 0.5f + (c > 0.7f ? -0.15f : 0);
+            return new Color(v, v * 0.98f, v * 0.95f);
+        });
+
+        public static Texture2D Tiles() => Make("tiles", 256, (x, y, s) =>
+        {
+            const int t = 32;
+            bool grout = x % t < 2 || y % t < 2;
+            bool dark = ((x / t) + (y / t)) % 2 == 0;
+            float n = Fbm(x, y, s, 8, 3, 71);
+            float v = grout ? 0.3f : (dark ? 0.35f : 0.85f) * (0.85f + n * 0.25f);
+            float dirt = Fbm(x, y, s, 4, 3, 72);
+            v *= 0.8f + dirt * 0.25f;
+            return new Color(v, v, v * 0.95f);
+        });
+
+        public static Texture2D Plaster() => Make("plaster", 128, (x, y, s) =>
+        {
+            float n = Fbm(x, y, s, 8, 4, 81);
+            float crack = Mathf.Abs(Fbm(x, y, s, 4, 3, 82) - 0.5f) < 0.012f ? 0.6f : 1f;
+            float v = (0.7f + n * 0.3f) * crack;
+            return new Color(v, v, v * 0.96f);
+        });
+
+        public static Texture2D Wood() => Make("wood", 128, (x, y, s) =>
+        {
+            float g = Fbm(x * 0.3f, y * 3f, s, 4, 3, 91);
+            float ring = Mathf.Sin((x + g * 40f) * 0.35f) * 0.5f + 0.5f;
+            float v = 0.55f + ring * 0.15f + g * 0.3f;
+            return new Color(v, v * 0.8f, v * 0.62f);
+        });
+
+        public static Texture2D Fabric() => Make("fabric", 128, (x, y, s) =>
+        {
+            float weave = ((x % 4 < 2) ^ (y % 4 < 2)) ? 0.92f : 1f;
+            float n = Fbm(x, y, s, 8, 3, 101);
+            float v = weave * (0.75f + n * 0.3f);
+            return new Color(v, v, v);
+        });
+
+        public static Texture2D Metal() => Make("metal", 128, (x, y, s) =>
+        {
+            float n = Fbm(x, y, s, 8, 4, 111);
+            float rust = Mathf.Clamp01((Fbm(x, y, s, 4, 3, 112) - 0.5f) * 3f);
+            float v = 0.55f + n * 0.3f;
+            return new Color(v * (1f + rust * 0.4f), v * (1f - rust * 0.2f), v * (1f - rust * 0.45f));
+        });
+
+        public static Texture2D Paper() => Make("paper", 128, (x, y, s) =>
+        {
+            float n = Fbm(x, y, s, 8, 3, 121);
+            float line = y % 12 == 0 && x > 10 && x < 118 ? 0.8f : 1f;
+            float scribble = y % 12 > 3 && y % 12 < 8 && x > 12 && x < 112 && Hash(x / 5, y / 12, 3) > 0.35f ? 0.45f : 1f;
+            float v = (0.88f + n * 0.12f) * line * scribble;
+            return new Color(v, v * 0.95f, v * 0.82f);
+        });
+
+        public static Texture2D SoftDot() => Make("softdot", 64, (x, y, s) =>
+        {
+            float dx = (x - s / 2f + 0.5f) / (s / 2f), dy = (y - s / 2f + 0.5f) / (s / 2f);
+            float a = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
+            return new Color(1, 1, 1, a * a);
+        });
+
+        public static Texture2D Smoke() => Make("smoke", 128, (x, y, s) =>
+        {
+            float dx = (x - s / 2f + 0.5f) / (s / 2f), dy = (y - s / 2f + 0.5f) / (s / 2f);
+            float r = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
+            float n = Fbm(x, y, s, 4, 4, 131);
+            return new Color(1, 1, 1, Mathf.Clamp01(r * r * (n * 1.6f - 0.2f)));
+        });
+
+        /// <summary>Cookie texture for the flashlight: bright core, faint ring, dirty lens.</summary>
+        public static Texture2D FlashlightCookie()
+        {
+            if (TexCache.TryGetValue("cookie", out var c)) return c;
+            const int s = 128;
+            var t = new Texture2D(s, s, TextureFormat.RGBA32, false) { name = "cookie", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var px = new Color32[s * s];
+            for (int y = 0; y < s; y++)
+                for (int x = 0; x < s; x++)
+                {
+                    float dx = (x - s / 2f + 0.5f) / (s / 2f), dy = (y - s / 2f + 0.5f) / (s / 2f);
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float core = Mathf.Clamp01(1f - r * 1.15f);
+                    float ring = Mathf.Exp(-Mathf.Pow((r - 0.55f) * 9f, 2)) * 0.25f;
+                    float dirt = 0.85f + Fbm(x, y, s, 6, 3, 141) * 0.15f;
+                    float v = Mathf.Clamp01((core * core * 1.2f + ring) * dirt);
+                    if (r > 0.98f) v = 0;
+                    byte b = (byte)(v * 255);
+                    px[y * s + x] = new Color32(b, b, b, b);
+                }
+            t.SetPixels32(px);
+            t.Apply(false, true);
+            TexCache["cookie"] = t;
+            return t;
+        }
+
+        public static Color Hex(string hex, Color fallback)
+        {
+            if (hex != null && ColorUtility.TryParseHtmlString(hex, out var c)) return c;
+            return fallback;
+        }
+    }
+}
