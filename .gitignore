@@ -29,3 +29,6 @@ Tools/**/bin/
 Tools/**/obj/
 TestResults/
 .DS_Store
+
+# Batch tooling output
+/Screenshots/
