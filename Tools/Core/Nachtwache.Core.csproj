@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Builds the engine-independent game core (Assets/Nachtwache/Scripts/Core) outside Unity.
+       netstandard2.1 + C# 9 mirror Unity 6's scripting environment, so code that compiles
+       here also compiles in Unity. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>Nachtwache.Core</AssemblyName>
+    <RootNamespace>Nachtwache.Core</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/Nachtwache/Scripts/Core/**/*.cs" />
+  </ItemGroup>
+</Project>
