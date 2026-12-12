@@ -30,8 +30,15 @@ Klänge und die Musik werden **zur Laufzeit prozedural erzeugt**.
 - Der Host wählt die Schwierigkeit und startet, sobald alle bereit sind.
 - Im selben Netzwerk (LAN) funktioniert das direkt. Übers Internet braucht der Host eine
   Portweiterleitung für UDP 7777 oder ein gemeinsames VPN (z. B. Tailscale/ZeroTier).
-- **Zum Testen auf einem Rechner:** einen Build erstellen (*File → Build Profiles*), Build starten
+- **Zum Testen auf einem Rechner:** einen Build erstellen (siehe unten), Build starten
   und hosten, im Editor mit `127.0.0.1` beitreten.
+
+### Windows-Build zum Teilen
+- Im Editor: Menü *Nachtwache → Windows-Build erstellen* → `Builds/Windows/Nachtwache.exe`.
+- Ohne geöffneten Editor: `.\Tools\Unity\run-unity.ps1 build` baut den Player und packt ihn als
+  `Builds/Nachtwache-Windows.zip` (ohne die `*_DoNotShip`-Debugordner). Diese ZIP an Mitspieler
+  weitergeben: entpacken, `Nachtwache.exe` starten. Die `.exe` ist nicht signiert, Windows
+  SmartScreen fragt deshalb beim ersten Start nach (*Weitere Informationen → Trotzdem ausführen*).
 
 ### Steuerung
 | Taste | Aktion |
@@ -100,7 +107,7 @@ docs/                Architektur und Spieldesign
 
 - **In Unity:** *Window → General → Test Runner → EditMode → Run All*.
 - **Unity im Batchmode** (Editor-Pfad über `UNITY_EXE`, Standard `E:\Unity\Editor\Unity.exe`):
-  `.\Tools\Unity\run-unity.ps1 compile`, `… tests` oder `… screenshots`. `tests` schreibt
+  `.\Tools\Unity\run-unity.ps1 compile`, `… tests`, `… screenshots` oder `… build`. `tests` schreibt
   `Logs/editmode-results.xml`; `screenshots` startet eine Solo-Partie und legt Bilder von
   Eingangshalle, Keller und Gegner in `Screenshots/` ab (auch im Menü *Nachtwache → Screenshots aufnehmen*).
 - **Ohne Unity** (z. B. CI): `dotnet test Tools/CoreTests` – 27 Tests, u. a. ein kompletter
@@ -120,7 +127,7 @@ docs/                Architektur und Spieldesign
 | Host verlässt das Spiel | Partie endet für alle (kein Host-Wechsel auf Transportebene) |
 | Sprachchat | **vorbereitet**: Schnittstelle `IVoiceChat`, Push-to-Talk misst den Mikrofonpegel und macht im Spiel Lärm. Sprache wird noch **nicht übertragen**. |
 | Grafik | prozedural aus Grundkörpern – stimmungsvoll, aber keine Künstler-Assets/Animationen |
-| Builds | durch das Editor-Setup vorbereitet (Shader-Varianten, Nebel), aber nicht getestet |
+| Builds | Windows-64-Bit-Build per Menü oder `run-unity.ps1 build`; startet bis ins Hauptmenü ohne Fehler. Partie und Mehrspieler im Build noch nicht von Hand getestet |
 | Inhalte | eine Karte, ein Gegnertyp |
 
 Details: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md) · [docs/GAMEDESIGN.md](docs/GAMEDESIGN.md)

@@ -2,9 +2,10 @@
 #   .\Tools\Unity\run-unity.ps1 compile       import + compile, then quit
 #   .\Tools\Unity\run-unity.ps1 tests         run the EditMode tests (results in Logs/editmode-results.xml)
 #   .\Tools\Unity\run-unity.ps1 screenshots   play the game and capture screenshots into Screenshots/
+#   .\Tools\Unity\run-unity.ps1 build         Windows player into Builds/Windows, zipped as Builds/Nachtwache-Windows.zip
 # Logs go to Logs/unity-<mode>.log. Set $env:UNITY_EXE to override the editor path.
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('compile', 'tests', 'screenshots')][string]$Mode
+    [Parameter(Mandatory = $true)][ValidateSet('compile', 'tests', 'screenshots', 'build')][string]$Mode
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,6 +27,8 @@ switch ($Mode) {
     }
     # needs a graphics device: no -nographics; the method quits the editor itself
     'screenshots' { $unityArgs += @('-executeMethod', 'Nachtwache.EditorTools.ScreenshotCapture.Run') }
+    # the method quits the editor itself (exit code = build result)
+    'build' { $unityArgs += @('-buildTarget', 'Win64', '-executeMethod', 'Nachtwache.EditorTools.BuildWindows.Run') }
 }
 
 $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -36,4 +39,12 @@ $p.WaitForExit()
 $code = $p.ExitCode
 "Unity ($Mode) beendet mit Code $code nach $([int]$sw.Elapsed.TotalSeconds) s. Log: $log"
 Set-Content -Path (Join-Path $logDir "unity-$Mode.exitcode") -Value $code
+if ($Mode -eq 'build' -and $code -eq 0) {
+    $zip = Join-Path $project 'Builds\Nachtwache-Windows.zip'
+    if (Test-Path $zip) { Remove-Item $zip }
+    # the *_DoNotShip folders (debug symbols) must not be shipped
+    $items = Get-ChildItem (Join-Path $project 'Builds\Windows') | Where-Object { $_.Name -notlike '*DoNotShip*' }
+    Compress-Archive -Path $items.FullName -DestinationPath $zip
+    "Zum Teilen: $zip ($([math]::Round((Get-Item $zip).Length / 1MB)) MB)"
+}
 exit $code
