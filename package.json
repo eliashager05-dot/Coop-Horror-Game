@@ -1,0 +1,21 @@
+{
+  "name": "nachtwache",
+  "version": "0.1.0",
+  "description": "NACHTWACHE – kooperatives Horror-Survival-Spiel für 1–4 Spieler (Browser, Three.js, Node.js/WebSocket)",
+  "type": "module",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test test/*.test.js",
+    "test:browser": "node test/browser/smoke.mjs"
+  },
+  "dependencies": {
+    "three": "0.170.0",
+    "ws": "^8.23.2"
+  }
+}
