@@ -25,10 +25,12 @@ namespace Nachtwache.Game.View
         /// </summary>
         private static readonly Dictionary<string, float> Relief = new Dictionary<string, float>
         {
-            { "floorboards", 2.2f }, { "wallpaper", 0.7f }, { "stone", 3.2f }, { "roughstone", 3.5f },
-            { "tiles", 1.6f }, { "plaster", 1.8f }, { "wood", 1.2f }, { "flesh", 1.4f },
-            { "workwear", 1.3f }, { "skin", 0.5f }, { "hair", 1.2f }, { "fabric", 1.1f },
-            { "metal", 1.5f }, { "paper", 0.5f },
+            // fine, high-contrast patterns (cracks, twill, damask, stains) are kept low: as bumps they
+            // turn into hard embossed outlines or moire stripes under the flashlight
+            { "floorboards", 4f }, { "wallpaper", 0.3f }, { "stone", 6f }, { "roughstone", 4.5f },
+            { "tiles", 3f }, { "plaster", 0.6f }, { "wood", 1.8f }, { "flesh", 1.0f },
+            { "workwear", 0.35f }, { "skin", 0.4f }, { "hair", 0.8f }, { "fabric", 0.5f },
+            { "metal", 1.5f }, { "paper", 0.3f },
         };
 
         public static bool IsUrp { get { EnsureShader(); return _urp; } }
@@ -216,11 +218,35 @@ namespace Nachtwache.Game.View
         /// wrapping at the edges so the result tiles too). Packed so that both Unity decoders work:
         /// RGB = xyz for platforms without DXT5nm, and A = 1 so the "x in alpha" path reads x from R.
         /// </summary>
+        private static void BoxBlur(float[] h, int size, int r)
+        {
+            var tmp = new float[h.Length];
+            float inv = 1f / (2 * r + 1);
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float sum = 0;
+                    for (int i = -r; i <= r; i++) sum += h[y * size + ((x + i + size) % size)];
+                    tmp[y * size + x] = sum * inv;
+                }
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float sum = 0;
+                    for (int i = -r; i <= r; i++) sum += tmp[((y + i + size) % size) * size + x];
+                    h[y * size + x] = sum * inv;
+                }
+        }
+
         private static Texture2D MakeNormalMap(string name, Color32[] src, int size, float strength)
         {
             var h = new float[size * size];
             for (int i = 0; i < h.Length; i++)
                 h[i] = (src[i].r * 0.299f + src[i].g * 0.587f + src[i].b * 0.114f) / 255f;
+            // soften the height first (wrapping box blur, radius 2): hard steps in the texture would
+            // otherwise become jagged, stair-stepped ridges, and single-pixel patterns would shimmer
+            BoxBlur(h, size, 2);
+            BoxBlur(h, size, 2);
             float H(int x, int y) => h[((y + size) % size) * size + ((x + size) % size)];
 
             var px = new Color32[size * size];

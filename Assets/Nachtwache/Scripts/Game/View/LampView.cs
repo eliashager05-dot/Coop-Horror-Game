@@ -91,6 +91,9 @@ namespace Nachtwache.Game.View
                     Shapes.Ball(go.transform, v._bulb, new Vector3(def.X, y0 + 0.88f, def.Z), 0.3f);
                     break;
             }
+            // bright enough to pass the bloom threshold (ScreenFx) so the bulbs get a halo
+            v._bulbColor *= 1.6f;
+            if (v._bulb != null) v._bulb.SetColor("_EmissionColor", v._bulbColor);
             var lgo = new GameObject("light");
             lgo.transform.SetParent(go.transform, false);
             lgo.transform.position = new Vector3(def.X, lightY, def.Z);

@@ -101,7 +101,7 @@ namespace Nachtwache.Game.View
         /// <summary>
         /// Bright pass at half resolution, then a chain of ever smaller blurred copies that are
         /// added back together on the way up. Lamp bulbs, candle flames, glowing eyes and seals
-        /// get a soft halo; the walls lit by the flashlight mostly stay below the threshold.
+        /// get a soft halo; the surfaces lit by the flashlight stay below the threshold.
         /// </summary>
         private RenderTexture BuildBloom(RenderTexture src, out int levels)
         {
@@ -109,8 +109,10 @@ namespace Nachtwache.Game.View
             int w = src.width / 2, h = src.height / 2;
             if (w < 16 || h < 16) return null;
             var fmt = src.format;
-            _mat.SetFloat(ThresholdId, 1.0f);
-            _mat.SetFloat(KneeId, 0.45f);
+            // high enough that pale skin or white cloth right in front of the flashlight does not
+            // glow; lamps and other emissive parts are made bright enough to pass it
+            _mat.SetFloat(ThresholdId, 1.6f);
+            _mat.SetFloat(KneeId, 0.4f);
 
             for (int i = 0; i < MaxBloomLevels && w >= 8 && h >= 8; i++)
             {
