@@ -34,6 +34,8 @@ namespace Nachtwache.Core.Sim
         public bool Moving, Sprinting;
         public float SafeUntil;
         public bool Connected = true;
+        /// <summary>Simulation time the connection dropped while the player may still rejoin; -1 otherwise.</summary>
+        public float AwaySince = -1;
         public int StatCaptures, StatRescues, StatItems;
 
         public bool LightOn => Light && Battery > 0 && Hidden == null && State == LifeState.Alive;

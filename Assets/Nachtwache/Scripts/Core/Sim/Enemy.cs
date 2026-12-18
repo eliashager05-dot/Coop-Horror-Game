@@ -413,7 +413,7 @@ namespace Nachtwache.Core.Sim
                 case EnemyState.Observe:
                 {
                     SpeedNow = 0;
-                    if (!g.Players.TryGetValue(TargetId, out var p) || p.State != LifeState.Alive) { SetState(EnemyState.Retreat); break; }
+                    if (!g.Players.TryGetValue(TargetId, out var p) || p.State != LifeState.Alive || !p.Connected) { SetState(EnemyState.Retreat); break; }
                     if (seen != null && seen.Id == p.Id)
                     {
                         LastSeen = g.Time;
@@ -476,7 +476,7 @@ namespace Nachtwache.Core.Sim
                     _attackTimer -= dt;
                     if (_attackTimer <= 0)
                     {
-                        if (p != null && p.State == LifeState.Alive && p.Hidden == null && p.Storey == Storey &&
+                        if (p != null && p.Connected && p.State == LifeState.Alive && p.Hidden == null && p.Storey == Storey &&
                             MathUtil.Dist2D(X, Z, p.X, p.Z) < EnemyConst.AttackRange + 0.7f)
                             Capture(p, "grabbed");
                         else
@@ -522,7 +522,7 @@ namespace Nachtwache.Core.Sim
         private void UpdateHunt(float dt, int aggr, float mul)
         {
             var g = _g;
-            if (!g.Players.TryGetValue(TargetId, out var p) || p.State != LifeState.Alive) { SetState(EnemyState.Retreat); return; }
+            if (!g.Players.TryGetValue(TargetId, out var p) || p.State != LifeState.Alive || !p.Connected) { SetState(EnemyState.Retreat); return; }
 
             // Switch to a much closer visible player
             var vis = ClosestVisible();

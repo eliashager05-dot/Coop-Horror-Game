@@ -32,6 +32,8 @@ namespace Nachtwache.Game.Net
         public LobbyHost Lobby { get; private set; }
         public bool Connected { get; private set; }
         public string FailReason { get; private set; }
+        /// <summary>Last error message the host sent us (refused join, wrong version …), or null.</summary>
+        public string HostError { get; private set; }
         public int LocalId => 0;
 
         private readonly Queue<NetMessage> _inbox = new Queue<NetMessage>();
@@ -39,6 +41,7 @@ namespace Nachtwache.Game.Net
         private NetworkManager _nm;
         private GameObject _nmGo;
         private string _playerName;
+        private string _token;
         private float _connectStarted;
         private bool _helloSent;
 
@@ -77,10 +80,13 @@ namespace Nachtwache.Game.Net
             return true;
         }
 
-        public bool StartClient(string name, string address, ushort port)
+        /// <param name="token">secret that identifies this player to the host, so a dropped
+        /// connection can take its seat in the running match again</param>
+        public bool StartClient(string name, string address, ushort port, string token)
         {
             Mode = NetMode.Client;
             _playerName = name;
+            _token = token;
             if (!CreateNetworkManager()) return Fail("Netcode konnte nicht initialisiert werden.");
             var utp = _nm.GetComponent<UnityTransport>();
             utp.SetConnectionData(address, port);
@@ -232,7 +238,7 @@ namespace Nachtwache.Game.Net
             if (_nm == null || id != _nm.LocalClientId || _helloSent) return;
             Connected = true;
             _helloSent = true;
-            SendRaw(NetworkManager.ServerClientId, new HelloMsg { Name = _playerName });
+            SendRaw(NetworkManager.ServerClientId, new HelloMsg { Name = _playerName, Token = _token });
             Log.Info("[Net] Verbunden, Anmeldung gesendet");
         }
 
@@ -248,7 +254,9 @@ namespace Nachtwache.Game.Net
         private void ClientOnMessage(ulong sender, FastBufferReader reader)
         {
             var msg = ReadPayload(reader);
-            if (msg != null) _inbox.Enqueue(msg);
+            if (msg == null) return;
+            if (msg is ErrorMsg err) HostError = err.Message;
+            _inbox.Enqueue(msg);
         }
 
         private void OnTransportFailure() => Fail("Netzwerkfehler (Transport).");

@@ -65,6 +65,5 @@ drei Fragmenten des zerbrochenen Siegels kann ihn lösen.
 - **Gruppendynamik:** Rätsel belohnen Aufteilen, Gefahr belohnt Zusammenbleiben.
 
 ## Ausblick (nicht im Prototyp)
-- Sprachübertragung mit Entfernungsdämpfung (Schnittstelle vorhanden).
 - Weitere Karten und Gegnertypen, Animationen/Modelle von Künstlern.
 - Online-Matchmaking über Unity Relay/Lobby.

@@ -12,9 +12,9 @@ namespace Nachtwache.Core.Net
     {
         // client -> host
         Hello = 1, LobbyReady, LobbySettings, LobbyStart, Input, Interact, SelectSlot, Drop, UseItem,
-        SymbolSubmit, Unhide, VoiceActivity, Ping,
+        SymbolSubmit, Unhide, VoiceActivity, Ping, VoiceUp,
         // host -> client
-        Welcome = 64, Error, LobbyState, GameStart, Snapshot, Patch, Event, Correct, GameEnd, Pong,
+        Welcome = 64, Error, LobbyState, GameStart, Snapshot, Patch, Event, Correct, GameEnd, Pong, VoiceDown,
     }
 
     public abstract class NetMessage
@@ -64,6 +64,7 @@ namespace Nachtwache.Core.Net
             MsgType.Unhide => new UnhideMsg(),
             MsgType.VoiceActivity => new VoiceActivityMsg(),
             MsgType.Ping => new PingMsg(),
+            MsgType.VoiceUp => new VoiceUpMsg(),
             MsgType.Welcome => new WelcomeMsg(),
             MsgType.Error => new ErrorMsg(),
             MsgType.LobbyState => new LobbyStateMsg(),
@@ -74,6 +75,7 @@ namespace Nachtwache.Core.Net
             MsgType.Correct => new CorrectMsg(),
             MsgType.GameEnd => new GameEndMsg(),
             MsgType.Pong => new PongMsg(),
+            MsgType.VoiceDown => new VoiceDownMsg(),
             _ => null,
         };
 
@@ -104,8 +106,17 @@ namespace Nachtwache.Core.Net
         public override MsgType Type => MsgType.Hello;
         public string Name;
         public int Version = GameConst.ProtocolVersion;
-        public override void Write(PacketWriter w) { w.Str(Name); w.Int(Version); }
-        public override void Read(PacketReader r) { Name = r.Str(); Version = r.Int(); }
+        /// <summary>Random secret chosen by the client; lets it take its place again after a disconnect.</summary>
+        public string Token;
+        // Version comes first so an older/newer client still gets a clean "wrong version" answer.
+        public override void Write(PacketWriter w) { w.Int(Version); w.Str(Name); w.Str(Token); }
+        public override void Read(PacketReader r)
+        {
+            Version = r.Int();
+            if (Version != GameConst.ProtocolVersion) return;
+            Name = r.Str();
+            Token = r.Str();
+        }
     }
 
     public sealed class LobbyReadyMsg : NetMessage
@@ -212,6 +223,17 @@ namespace Nachtwache.Core.Net
         public override void Read(PacketReader r) => Level = r.Float();
     }
 
+    /// <summary>One encoded voice frame from the local player (see VoiceCodec).</summary>
+    public sealed class VoiceUpMsg : NetMessage
+    {
+        public override MsgType Type => MsgType.VoiceUp;
+        public override bool Unreliable => true;
+        public int Seq;
+        public byte[] Data;
+        public override void Write(PacketWriter w) { w.Int(Seq); w.Bytes(Data); }
+        public override void Read(PacketReader r) { Seq = r.Int(); Data = r.Bytes(); }
+    }
+
     public sealed class PingMsg : NetMessage
     {
         public override MsgType Type => MsgType.Ping;
@@ -251,6 +273,20 @@ namespace Nachtwache.Core.Net
         public string Name;
         public string Color;
         public bool Ready, Host;
+        /// <summary>False while the player's connection is lost during a match (they may rejoin).</summary>
+        public bool Online = true;
+    }
+
+    /// <summary>A teammate's voice frame, relayed by the host.</summary>
+    public sealed class VoiceDownMsg : NetMessage
+    {
+        public override MsgType Type => MsgType.VoiceDown;
+        public override bool Unreliable => true;
+        public int Speaker;
+        public int Seq;
+        public byte[] Data;
+        public override void Write(PacketWriter w) { w.Int(Speaker); w.Int(Seq); w.Bytes(Data); }
+        public override void Read(PacketReader r) { Speaker = r.Int(); Seq = r.Int(); Data = r.Bytes(); }
     }
 
     public sealed class LobbyStateMsg : NetMessage
@@ -264,13 +300,13 @@ namespace Nachtwache.Core.Net
         public override void Write(PacketWriter w)
         {
             w.Bool(InGame); w.Int(HostId); w.Byte((byte)Difficulty);
-            WriteList(w, Players, (pw, p) => { pw.Int(p.Id); pw.Str(p.Name); pw.Str(p.Color); pw.Bool(p.Ready); pw.Bool(p.Host); });
+            WriteList(w, Players, (pw, p) => { pw.Int(p.Id); pw.Str(p.Name); pw.Str(p.Color); pw.Bool(p.Ready); pw.Bool(p.Host); pw.Bool(p.Online); });
         }
 
         public override void Read(PacketReader r)
         {
             InGame = r.Bool(); HostId = r.Int(); Difficulty = (Difficulty)Math.Min((byte)2, r.Byte());
-            Players = ReadList(r, pr => new LobbyPlayer { Id = pr.Int(), Name = pr.Str(), Color = pr.Str(), Ready = pr.Bool(), Host = pr.Bool() });
+            Players = ReadList(r, pr => new LobbyPlayer { Id = pr.Int(), Name = pr.Str(), Color = pr.Str(), Ready = pr.Bool(), Host = pr.Bool(), Online = pr.Bool() });
         }
     }
 
@@ -433,6 +469,8 @@ namespace Nachtwache.Core.Net
         public int You;
         public int Lives;
         public float SpawnX, SpawnY, SpawnZ, SpawnYaw;
+        /// <summary>True when this resumes a running match after a reconnect.</summary>
+        public bool Rejoin;
         public List<PlayerInfo> Players = new List<PlayerInfo>();
         public List<DoorState> Doors = new List<DoorState>();
         public List<WorldItem> Items = new List<WorldItem>();
@@ -443,7 +481,7 @@ namespace Nachtwache.Core.Net
         public override void Write(PacketWriter w)
         {
             w.UInt(Seed); w.Str(MapId); w.Byte((byte)Difficulty); w.Int(You); w.Int(Lives);
-            w.Float(SpawnX); w.Float(SpawnY); w.Float(SpawnZ); w.Float(SpawnYaw);
+            w.Float(SpawnX); w.Float(SpawnY); w.Float(SpawnZ); w.Float(SpawnYaw); w.Bool(Rejoin);
             WriteList(w, Players, (pw, p) => { pw.Int(p.Id); pw.Str(p.Name); pw.Str(p.Color); });
             WriteList(w, Doors, DoorState.W);
             WriteList(w, Items, WorldItem.W);
@@ -455,7 +493,7 @@ namespace Nachtwache.Core.Net
         public override void Read(PacketReader r)
         {
             Seed = r.UInt(); MapId = r.Str(); Difficulty = (Difficulty)Math.Min((byte)2, r.Byte()); You = r.Int(); Lives = r.Int();
-            SpawnX = r.Float(); SpawnY = r.Float(); SpawnZ = r.Float(); SpawnYaw = r.Float();
+            SpawnX = r.Float(); SpawnY = r.Float(); SpawnZ = r.Float(); SpawnYaw = r.Float(); Rejoin = r.Bool();
             Players = ReadList(r, pr => new PlayerInfo { Id = pr.Int(), Name = pr.Str(), Color = pr.Str() });
             Doors = ReadList(r, DoorState.R);
             Items = ReadList(r, WorldItem.R);
@@ -563,6 +601,7 @@ namespace Nachtwache.Core.Net
         WardrobeCheck, Capture, Freed, Death, Escaped, Left, Unlock, DoorRattle, SecretOpen, Pickup, Drop, Battery, Salt,
         Hide, PowerOn, Lever, LeverReset, ChestOpen, FragmentPlaced, RitualStart, CurseBroken, LockFail, SymbolsResult,
         IntroSlam, DistantScream, Knock, Whisper, Breath, LightsOut, Footsteps, MusicBox, ClockChime, RockingChair, ObjectFall,
+        Rejoined,
     }
 
     public enum ToastStyle : byte { Info, Important, Danger }

@@ -56,7 +56,7 @@
 ### Unity-Schicht (`Assets/Nachtwache/Scripts/Game`)
 - `Bootstrap` – startet das Spiel in jeder Szene.
 - `GameApp` – Ablauf: Menü → Lobby → Partie → Ergebnis; Cursor, Ping, Fehleranzeige.
-- `Net/NetSession` – Solo/Host/Client, NGO zur Laufzeit erzeugt; `Net/VoiceChat` – Andockstelle Sprache.
+- `Net/NetSession` – Solo/Host/Client, NGO zur Laufzeit erzeugt; `Net/VoiceChat` – Nähe-Sprachchat (`ProximityVoiceChat`: Mikrofon → `VoiceCodec` → Host-Weiterleitung nach `GameSession.CanHear` → 3D-Wiedergabe je Mitspieler).
 - `ClientGame` – spiegelt den Host-Zustand, verarbeitet Ereignisse, steuert Lampen und Musik.
 - `Player/LocalPlayer` – Ego-Steuerung, Vorhersage, Kopfwippen, Taschenlampe, Interaktionsziele,
   Versteck-/Gefangenen-/Zuschauerkamera. `Player/InputAdapter` – neues und altes Eingabesystem.
@@ -75,8 +75,12 @@
 - **Neue Karte:** `MapDef` anlegen und in `Maps` registrieren; Level-Geometrie entsteht automatisch.
 - **Internet-Matchmaking:** `NetSession.StartHost/StartClient` auf Unity Relay umstellen
   (`UnityTransport.SetRelayServerData`), der Rest bleibt unverändert.
-- **Sprachchat:** `IVoiceChat` implementieren (z. B. Vivox); Positionen für Proximity-Voice liefert
-  `ClientGame` bereits pro Spieler.
+- **Anderer Sprach-Backend:** `IVoiceChat` implementieren (z. B. Vivox oder Opus) und in `GameApp` statt
+  `ProximityVoiceChat` erzeugen.
+- **Wiederverbinden:** `LobbyHost` trennt Mitspieler-Id (stabil, Spieler-Id in der `GameSession`) von der
+  Transport-Verbindung. Ein Client schickt im `HelloMsg` ein zufälliges Token; nach einem Abbruch hält
+  `GameSession.DisconnectPlayer` den Platz `GameConst.RejoinGrace` Sekunden frei, `RejoinPlayer` schickt den
+  kompletten Weltzustand erneut (`GameStartMsg.Rejoin`).
 
 ## Fehlerbehandlung
 

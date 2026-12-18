@@ -12,6 +12,8 @@ namespace Nachtwache.Game.UI
         private readonly string[] _code = new string[3];
         private float _lockShake;
         public bool ShowPlayerList;
+        /// <summary>Voice chat, for "who is talking" markers (may be null).</summary>
+        public Nachtwache.Game.Net.IVoiceChat Voice;
 
         public bool ModalOpen(ClientGame g) => g.SymbolLockOpen || g.ReadingNote != null;
 
@@ -52,6 +54,7 @@ namespace Nachtwache.Game.UI
             DrawObjective(g, s);
             DrawToasts(g, s, W);
             DrawStatus(g, s, W, H);
+            DrawVoice(g, s, W, H);
             if (g.Objects.RitualActive && !g.Objects.RitualDone)
             {
                 var r = new Rect(W / 2 - 250 * s, 20 * s, 500 * s, 14 * s);
@@ -110,7 +113,7 @@ namespace Nachtwache.Game.UI
             float s = UiKit.Scale;
             foreach (var av in g.Avatars.Values)
             {
-                if (av.Gone && !av.Captured) continue;
+                if ((av.Gone && !av.Captured) || !av.gameObject.activeSelf) continue;
                 var p = av.HeadPosition + Vector3.up * 0.4f;
                 var sp = cam.WorldToScreenPoint(p);
                 if (sp.z <= 0 || sp.z > 18f) continue;
@@ -121,6 +124,7 @@ namespace Nachtwache.Game.UI
                 float y = Screen.height - sp.y;
                 var r = new Rect(sp.x - 120 * s, y - 14 * s, 240 * s, 26 * s);
                 string text = av.Captured ? $"{av.Name} – gefangen!" : av.Name;
+                if (Voice != null && Voice.IsSpeaking(av.Id)) text = "» " + text + " «";
                 UiKit.Shadowed(r, text, UiKit.Center, av.Captured ? UiKit.Danger : Color.Lerp(av.Color, Color.white, 0.4f));
                 if (av.Captured && av.Rescue > 0) UiKit.Bar(new Rect(sp.x - 50 * s, y + 12 * s, 100 * s, 6 * s), av.Rescue, UiKit.Accent, new Color(0, 0, 0, 0.6f));
             }
@@ -203,6 +207,25 @@ namespace Nachtwache.Game.UI
                 UiKit.Fill(new Rect(r.x + 120 * s, r.y, r.width - 240 * s, r.height), new Color(0, 0, 0, 0.35f * a));
                 UiKit.Shadowed(r, t.Text, UiKit.Toast, col);
                 y += 34 * s;
+            }
+        }
+
+        /// <summary>Small list of who is talking right now (and whether you are), bottom right.</summary>
+        private void DrawVoice(ClientGame g, float s, float W, float H)
+        {
+            if (Voice == null) return;
+            float y = H - 80 * s;
+            var style = new GUIStyle(UiKit.Small) { alignment = TextAnchor.MiddleRight };
+            if (Voice.Transmitting)
+            {
+                UiKit.Shadowed(new Rect(W - 340 * s, y, 320 * s, 24 * s), "Du sprichst – der Hohle hört mit", style, UiKit.Accent);
+                y -= 26 * s;
+            }
+            foreach (var info in g.Infos.Values)
+            {
+                if (info.Id == g.You || !Voice.IsSpeaking(info.Id)) continue;
+                UiKit.Shadowed(new Rect(W - 340 * s, y, 320 * s, 24 * s), info.Name + " spricht", style, Color.Lerp(View.Gfx.Hex(info.Color, Color.gray), Color.white, 0.4f));
+                y -= 26 * s;
             }
         }
 

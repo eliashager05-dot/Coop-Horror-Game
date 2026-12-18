@@ -16,19 +16,28 @@ namespace Nachtwache.Core.Lobby
     public sealed class LobbyHost
     {
         public const int MaxNameLength = 18;
+        public const int MaxTokenLength = 64;
 
+        /// <summary>
+        /// A player. <see cref="Id"/> is stable for the whole lobby (it is the player id inside the
+        /// GameSession); <see cref="Conn"/> is the transport connection, which changes on a rejoin.
+        /// </summary>
         private sealed class Member
         {
             public int Id;
+            public int Conn;
             public string Name;
             public string Color;
+            public string Token;
             public bool Ready;
             public bool Greeted;
+            public bool Online = true;
         }
 
         private readonly Action<int, NetMessage> _send;
         private readonly Action<int> _kick;
         private readonly Dictionary<int, Member> _members = new Dictionary<int, Member>();
+        private readonly Dictionary<int, int> _connToMember = new Dictionary<int, int>();
         private readonly List<int> _order = new List<int>();
         private float _acc;
         private bool _endPending;
@@ -41,9 +50,9 @@ namespace Nachtwache.Core.Lobby
         public int MemberCount => _members.Values.Count(m => m.Greeted);
         public event Action<GameEndMsg> GameEnded;
 
-        /// <param name="send">deliver a message to one client</param>
-        /// <param name="kick">ask the transport to disconnect a client (after an error)</param>
-        /// <param name="hostClientId">client id of the hosting player (lobby owner)</param>
+        /// <param name="send">deliver a message to one transport connection</param>
+        /// <param name="kick">ask the transport to disconnect a connection (after an error)</param>
+        /// <param name="hostClientId">connection id of the hosting player (lobby owner)</param>
         public LobbyHost(Action<int, NetMessage> send, Action<int> kick, int hostClientId)
         {
             _send = send;
@@ -61,24 +70,62 @@ namespace Nachtwache.Core.Lobby
             return s.Length > 0 ? s : "Ermittler";
         }
 
-        public void OnConnected(int clientId)
+        private static string SanitizeToken(string token) =>
+            string.IsNullOrEmpty(token) || token.Length > MaxTokenLength ? null : token;
+
+        /// <summary>Member id for a connection, or -1.</summary>
+        public int MemberOf(int conn) => _connToMember.TryGetValue(conn, out int id) ? id : -1;
+
+        public bool IsOnline(int memberId) => _members.TryGetValue(memberId, out var m) && m.Online;
+
+        public void OnConnected(int conn)
         {
-            if (!_members.ContainsKey(clientId)) _members[clientId] = new Member { Id = clientId };
+            if (_connToMember.ContainsKey(conn)) return;
+            int id = conn;
+            if (_members.ContainsKey(id)) id = _members.Keys.Max() + 1; // never reuse an id of someone who may rejoin
+            _members[id] = new Member { Id = id, Conn = conn };
+            _connToMember[conn] = id;
         }
 
-        public void OnDisconnected(int clientId)
+        public void OnDisconnected(int conn)
         {
-            if (!_members.Remove(clientId)) return;
-            _order.Remove(clientId);
-            Session?.RemovePlayer(clientId);
-            if (clientId == HostId && _order.Count > 0) HostId = _order[0]; // host migration of lobby rights
+            if (!_connToMember.TryGetValue(conn, out int id)) return;
+            _connToMember.Remove(conn);
+            var m = _members[id];
+            if (!m.Greeted)
+            {
+                _members.Remove(id);
+                return;
+            }
+            if (Session != null && Session.Players.ContainsKey(id) && !Session.Ended)
+            {
+                // keep the seat during the match: the player may come back
+                m.Online = false;
+                m.Ready = false;
+                Session.DisconnectPlayer(id);
+            }
+            else
+            {
+                _members.Remove(id);
+                _order.Remove(id);
+            }
+            if (id == HostId) // host migration of lobby rights
+            {
+                var next = _order.Where(o => o != id && _members[o].Online).Select(o => (int?)o).FirstOrDefault();
+                if (next.HasValue) HostId = next.Value;
+            }
             BroadcastState();
         }
 
-        private void Error(int clientId, string text, bool kick)
+        private void Error(int conn, string text, bool kick)
         {
-            _send(clientId, new ErrorMsg { Message = text });
-            if (kick) _kick?.Invoke(clientId);
+            _send(conn, new ErrorMsg { Message = text });
+            if (kick) _kick?.Invoke(conn);
+        }
+
+        private void SendTo(int memberId, NetMessage msg)
+        {
+            if (_members.TryGetValue(memberId, out var m) && m.Online && m.Greeted) _send(m.Conn, msg);
         }
 
         private string FreeColor()
@@ -87,40 +134,17 @@ namespace Nachtwache.Core.Lobby
             return GameConst.PlayerColors.FirstOrDefault(c => !used.Contains(c)) ?? GameConst.PlayerColors[0];
         }
 
-        public void Handle(int clientId, NetMessage msg)
+        public void Handle(int conn, NetMessage msg)
         {
             if (msg == null) return;
-            if (!_members.TryGetValue(clientId, out var m)) return;
+            if (!_connToMember.TryGetValue(conn, out int id) || !_members.TryGetValue(id, out var m)) return;
             switch (msg)
             {
                 case HelloMsg h:
-                    if (h.Version != GameConst.ProtocolVersion)
-                    {
-                        Error(clientId, "Version passt nicht zum Host. Bitte dieselbe Spielversion verwenden.", true);
-                        return;
-                    }
-                    if (InGame)
-                    {
-                        Error(clientId, "Diese Partie läuft bereits. Beitritt ist nur in der Lobby möglich.", true);
-                        return;
-                    }
-                    if (!m.Greeted && MemberCount >= GameConst.MaxPlayers)
-                    {
-                        Error(clientId, "Die Lobby ist voll (max. 4 Spieler).", true);
-                        return;
-                    }
-                    m.Name = SanitizeName(h.Name);
-                    if (!m.Greeted)
-                    {
-                        m.Greeted = true;
-                        m.Color = FreeColor();
-                        _order.Add(clientId);
-                    }
-                    _send(clientId, new WelcomeMsg { Id = clientId });
-                    BroadcastState();
+                    OnHello(conn, m, h);
                     return;
                 case PingMsg p:
-                    _send(clientId, new PongMsg { ClientTime = p.ClientTime });
+                    _send(conn, new PongMsg { ClientTime = p.ClientTime });
                     return;
             }
             if (!m.Greeted) return;
@@ -132,17 +156,83 @@ namespace Nachtwache.Core.Lobby
                     BroadcastState();
                     return;
                 case LobbySettingsMsg s:
-                    if (clientId != HostId || InGame) return;
+                    if (m.Id != HostId || InGame) return;
                     Difficulty = s.Difficulty;
                     BroadcastState();
                     return;
                 case LobbyStartMsg _:
-                    if (clientId != HostId) { Error(clientId, "Nur der Host kann die Partie starten.", false); return; }
+                    if (m.Id != HostId) { Error(conn, "Nur der Host kann die Partie starten.", false); return; }
                     if (!InGame) StartGame(Rng.RandomSeed());
                     return;
-                default:
-                    Session?.Handle(clientId, msg);
+                case VoiceUpMsg v:
+                    RelayVoice(m, v);
                     return;
+                default:
+                    Session?.Handle(m.Id, msg);
+                    return;
+            }
+        }
+
+        private void OnHello(int conn, Member m, HelloMsg h)
+        {
+            if (h.Version != GameConst.ProtocolVersion)
+            {
+                Error(conn, "Version passt nicht zum Host. Bitte dieselbe Spielversion verwenden.", true);
+                return;
+            }
+            string token = SanitizeToken(h.Token);
+            if (InGame && !m.Greeted)
+            {
+                // the only way into a running match: take back your own seat after a lost connection
+                var seat = token == null ? null : _members.Values.FirstOrDefault(x => x.Greeted && !x.Online && x.Token == token);
+                if (seat == null || !Session.CanRejoin(seat.Id))
+                {
+                    Error(conn, "Diese Partie läuft bereits. Beitritt ist nur in der Lobby möglich.", true);
+                    return;
+                }
+                _members.Remove(m.Id);
+                _connToMember[conn] = seat.Id;
+                seat.Conn = conn;
+                seat.Online = true;
+                _send(conn, new WelcomeMsg { Id = seat.Id });
+                BroadcastState();
+                Session.RejoinPlayer(seat.Id);
+                Log.Info($"[Lobby] {seat.Name} ist der laufenden Partie wieder beigetreten");
+                return;
+            }
+            if (!m.Greeted && MemberCount >= GameConst.MaxPlayers)
+            {
+                Error(conn, "Die Lobby ist voll (max. 4 Spieler).", true);
+                return;
+            }
+            m.Name = SanitizeName(h.Name);
+            if (!m.Greeted)
+            {
+                m.Greeted = true;
+                m.Token = token;
+                m.Color = FreeColor();
+                _order.Add(m.Id);
+            }
+            _send(conn, new WelcomeMsg { Id = m.Id });
+            BroadcastState();
+        }
+
+        /// <summary>
+        /// Forward a voice frame to everyone who should hear it: in the lobby everybody, in a match
+        /// only teammates in range (see <see cref="GameSession.CanHear"/>).
+        /// </summary>
+        private void RelayVoice(Member speaker, VoiceUpMsg v)
+        {
+            if (v.Data == null || v.Data.Length <= VoiceCodec.HeaderBytes || v.Data.Length > GameConst.MaxVoiceFrameBytes) return;
+            var down = new VoiceDownMsg { Speaker = speaker.Id, Seq = v.Seq, Data = v.Data };
+            foreach (int id in _order)
+            {
+                if (id == speaker.Id) continue;
+                if (Session != null && !Session.Ended && Session.Players.ContainsKey(speaker.Id))
+                {
+                    if (!Session.CanHear(speaker.Id, id)) continue;
+                }
+                SendTo(id, down);
             }
         }
 
@@ -157,12 +247,12 @@ namespace Nachtwache.Core.Lobby
             if (cfg.Players.Count == 0) return;
             try
             {
-                Session = new GameSession(cfg, _send, OnSessionEnded);
+                Session = new GameSession(cfg, SendTo, OnSessionEnded);
             }
             catch (Exception ex)
             {
                 Log.Error($"[Lobby] failed to start session: {ex}");
-                foreach (int id in _order) Error(id, "Partie konnte nicht gestartet werden.", false);
+                foreach (int id in _order) SendTo(id, new ErrorMsg { Message = "Partie konnte nicht gestartet werden." });
                 Session = null;
                 return;
             }
@@ -184,6 +274,7 @@ namespace Nachtwache.Core.Lobby
             {
                 _endPending = false;
                 Session = null;
+                DropOfflineMembers();
                 foreach (var mem in _members.Values) mem.Ready = false;
                 _acc = 0;
                 BroadcastState();
@@ -201,12 +292,23 @@ namespace Nachtwache.Core.Lobby
                 catch (Exception ex)
                 {
                     Log.Error($"[Lobby] session crashed: {ex}");
-                    foreach (int id in _order) Error(id, "Interner Fehler in der Spielsitzung. Zurück zur Lobby.", false);
+                    foreach (int id in _order) SendTo(id, new ErrorMsg { Message = "Interner Fehler in der Spielsitzung. Zurück zur Lobby." });
                     Session = null;
+                    DropOfflineMembers();
                     BroadcastState();
                     return;
                 }
                 if (Session == null || _endPending) break;
+            }
+        }
+
+        /// <summary>After a match, seats of players who never came back are freed.</summary>
+        private void DropOfflineMembers()
+        {
+            foreach (var mem in _members.Values.Where(x => x.Greeted && !x.Online).ToList())
+            {
+                _members.Remove(mem.Id);
+                _order.Remove(mem.Id);
             }
         }
 
@@ -217,14 +319,14 @@ namespace Nachtwache.Core.Lobby
             Difficulty = Difficulty,
             Players = _order.Select(id => _members[id]).Select(mem => new LobbyPlayer
             {
-                Id = mem.Id, Name = mem.Name, Color = mem.Color, Ready = mem.Ready, Host = mem.Id == HostId,
+                Id = mem.Id, Name = mem.Name, Color = mem.Color, Ready = mem.Ready, Host = mem.Id == HostId, Online = mem.Online,
             }).ToList(),
         };
 
         private void BroadcastState()
         {
             var st = BuildState();
-            foreach (int id in _order) _send(id, st);
+            foreach (int id in _order) SendTo(id, st);
         }
     }
 }

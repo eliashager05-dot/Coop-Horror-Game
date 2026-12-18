@@ -15,7 +15,10 @@ namespace Nachtwache.Game.UI
         public float Brightness = 1f;
         public float Fov = 75f;
         public int ShadowQuality = 2; // 0 off, 1 low, 2 high
-        public bool VoiceEnabled;
+        public bool VoiceEnabled = true;
+        /// <summary>false: push-to-talk [V]; true: voice activation (open microphone).</summary>
+        public bool VoiceOpenMic;
+        public float VoiceVolume = 1f;
         public bool ScreenEffects = true; // grain, vignette, grading
 
         public static Settings Load()
@@ -32,7 +35,9 @@ namespace Nachtwache.Game.UI
                 Brightness = PlayerPrefs.GetFloat("nw.bright", 1f),
                 Fov = PlayerPrefs.GetFloat("nw.fov", 75f),
                 ShadowQuality = PlayerPrefs.GetInt("nw.shadow", 2),
-                VoiceEnabled = PlayerPrefs.GetInt("nw.voice", 0) == 1,
+                VoiceEnabled = PlayerPrefs.GetInt("nw.voice2", 1) == 1,
+                VoiceOpenMic = PlayerPrefs.GetInt("nw.openmic", 0) == 1,
+                VoiceVolume = PlayerPrefs.GetFloat("nw.voicevol", 1f),
                 ScreenEffects = PlayerPrefs.GetInt("nw.fx", 1) == 1,
             };
             return s;
@@ -50,7 +55,9 @@ namespace Nachtwache.Game.UI
             PlayerPrefs.SetFloat("nw.bright", Brightness);
             PlayerPrefs.SetFloat("nw.fov", Fov);
             PlayerPrefs.SetInt("nw.shadow", ShadowQuality);
-            PlayerPrefs.SetInt("nw.voice", VoiceEnabled ? 1 : 0);
+            PlayerPrefs.SetInt("nw.voice2", VoiceEnabled ? 1 : 0);
+            PlayerPrefs.SetInt("nw.openmic", VoiceOpenMic ? 1 : 0);
+            PlayerPrefs.SetFloat("nw.voicevol", VoiceVolume);
             PlayerPrefs.SetInt("nw.fx", ScreenEffects ? 1 : 0);
             PlayerPrefs.Save();
         }

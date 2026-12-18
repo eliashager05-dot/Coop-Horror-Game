@@ -105,6 +105,9 @@ namespace Nachtwache.Game
                 if (p.Id == You) continue;
                 var av = AvatarView.Create(p.Id, p.Name, Gfx.Hex(p.Color, Color.gray), transform);
                 av.transform.position = new Vector3(start.SpawnX, start.SpawnY, start.SpawnZ);
+                // when rejoining, teammates are shown once the first snapshot says where they are
+                // (someone who is away themselves never appears in snapshots)
+                if (start.Rejoin) av.gameObject.SetActive(false);
                 Avatars[p.Id] = av;
             }
 
@@ -192,6 +195,11 @@ namespace Nachtwache.Game
                     continue;
                 }
                 if (!Avatars.TryGetValue(ps.Id, out var av)) continue;
+                if (!av.gameObject.activeSelf)
+                {
+                    av.transform.position = new Vector3(ps.X, ps.Y, ps.Z);
+                    av.gameObject.SetActive(true);
+                }
                 av.Flags = ps.Flags;
                 av.Rescue = ps.Rescue;
                 av.Buffer.Add(s.Time, new Vector3(ps.X, ps.Y, ps.Z), ps.Yaw, ps.Pitch);
@@ -343,6 +351,14 @@ namespace Nachtwache.Game
                     break;
                 case EventKind.Escaped:
                     if (e.Value == You) { WhiteFlash = 1f; Audio.Play2D("victory", 0.6f); }
+                    break;
+                case EventKind.Rejoined:
+                    if (e.Value != You && !Avatars.ContainsKey(e.Value) && Infos.TryGetValue(e.Value, out var back))
+                    {
+                        var av = AvatarView.Create(back.Id, back.Name, Gfx.Hex(back.Color, Color.gray), transform);
+                        av.gameObject.SetActive(false); // appears with the next snapshot
+                        Avatars[back.Id] = av;
+                    }
                     break;
                 case EventKind.Left:
                     if (Avatars.TryGetValue(e.Value, out var gone)) { Destroy(gone.gameObject); Avatars.Remove(e.Value); }
