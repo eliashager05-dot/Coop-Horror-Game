@@ -35,7 +35,7 @@ namespace Nachtwache.Game.UI
             DrawOverlays(g, W, H);
             DrawNameTags(g);
 
-            if (me.State == LifeState.Alive || me.State == LifeState.Captured)
+            if ((me.State == LifeState.Alive || me.State == LifeState.Captured) && !lp.InCatchScene)
             {
                 // crosshair
                 if (me.Hidden == null) UiKit.Fill(new Rect(W / 2 - 2 * s, H / 2 - 2 * s, 4 * s, 4 * s), new Color(1, 1, 1, lp.Target.Kind != TargetKind.None ? 0.9f : 0.35f));
@@ -65,6 +65,13 @@ namespace Nachtwache.Game.UI
             if (ShowPlayerList) DrawPlayerList(g, lobby, pingMs, s, W);
             if (g.ReadingNote != null) DrawNote(g, s, W, H);
             if (g.SymbolLockOpen) DrawSymbolLock(g, s, W, H);
+            if (g.Blackout > 0.001f)
+            {
+                var old = GUI.color;
+                GUI.color = new Color(0, 0, 0, Mathf.Clamp01(g.Blackout));
+                GUI.DrawTexture(new Rect(0, 0, W, H), UiKit.White);
+                GUI.color = old;
+            }
         }
 
         private void DrawOverlays(ClientGame g, float W, float H)

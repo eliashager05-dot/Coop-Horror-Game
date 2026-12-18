@@ -36,6 +36,7 @@ namespace Nachtwache.Core.Sim
         public readonly Rng Rng;
         public readonly World World;
         public readonly Enemy Enemy;
+        public readonly Stalker Stalker;
         public readonly Director Director;
         public readonly DifficultySettings Diff;
         public readonly SessionConfig Config;
@@ -81,6 +82,7 @@ namespace Nachtwache.Core.Sim
                 Players[info.Id] = ps;
             }
             Enemy = new Enemy(this, def.EnemySpawn);
+            Stalker = new Stalker(this);
             Director = new Director(this);
         }
 
@@ -164,6 +166,7 @@ namespace Nachtwache.Core.Sim
             bool In(float x, float z, int s, float r) => s == storey && x + r > cx && x - r < cx + 1 && z + r > cz && z - r < cz + 1;
             foreach (var p in Players.Values)
                 if (p.State == LifeState.Alive && p.Connected && p.Hidden == null && In(p.X, p.Z, p.Storey, GameConst.PlayerRadius)) return true;
+            if (Stalker.Active && In(Stalker.X, Stalker.Z, Stalker.Storey, 0.25f)) return true;
             return Enemy.Visible && In(Enemy.X, Enemy.Z, Enemy.Storey, 0.3f);
         }
 
@@ -554,6 +557,16 @@ namespace Nachtwache.Core.Sim
             }
             if (info.Kind == ItemKind.Salt)
             {
+                var doll = Stalker;
+                if (doll.Active && doll.Storey == p.Storey && MathUtil.Dist2D(doll.X, doll.Z, p.X, p.Z) < 4.5f &&
+                    Map.LineOfSight(p.Storey, p.X, p.Z, doll.X, doll.Z))
+                {
+                    p.Inv[p.Sel] = null;
+                    doll.Withdraw(StalkerConst.SaltBanish, "salt");
+                    Emit(new EventMsg { Kind = EventKind.Salt, X = p.X, Y = p.Y + 1f, Z = p.Z, Value = p.Id });
+                    Toast($"{p.Name} hat die Puppe mit Salz vertrieben!", -1, ToastStyle.Important);
+                    return;
+                }
                 var e = Enemy;
                 bool near = e.Visible && e.Storey == p.Storey && MathUtil.Dist2D(e.X, e.Z, p.X, p.Z) < 5.5f &&
                             Map.LineOfSight(p.Storey, p.X, p.Z, e.X, e.Z) && e.State != EnemyState.Retreat && e.State != EnemyState.Stunned;
@@ -799,6 +812,7 @@ namespace Nachtwache.Core.Sim
             UpdatePlayers(dt);
             Director.Update(dt);
             if (!Enemy.Frozen) Enemy.Update(dt);
+            if (!Ended) Stalker.Update(dt);
             QuietTime = Enemy.State == EnemyState.Hunt ? 0 : QuietTime + dt;
             UpdatePuzzles(dt);
             Noises.RemoveAll(n => Time - n.Time >= 0.35f);
@@ -940,7 +954,7 @@ namespace Nachtwache.Core.Sim
             var msg = new GameEndMsg
             {
                 Result = result, Time = MathF.Round(Time), Fragments = World.FragmentsPlaced, RitualDone = World.RitualDone,
-                Hunts = Enemy.StatHunts, EnemyCaptures = Enemy.StatCaptures,
+                Hunts = Enemy.StatHunts, EnemyCaptures = Enemy.StatCaptures + Stalker.StatCaptures,
                 Players = Players.Values.Select(p => new PlayerResult
                 {
                     Id = p.Id, Name = p.Name, Color = p.Color, State = p.State, Captures = p.StatCaptures, Rescues = p.StatRescues, Items = p.StatItems,
@@ -1008,6 +1022,7 @@ namespace Nachtwache.Core.Sim
                 });
             }
             var enemy = Enemy.Snapshot();
+            var doll = Stalker.Snapshot();
             bool solo = ActivePlayerCount() <= 1;
             foreach (var p in Players.Values)
             {
@@ -1020,7 +1035,7 @@ namespace Nachtwache.Core.Sim
                     RescueProgress = MathUtil.Round2(p.RescueProgress / GameConst.RescueTime), Hidden = p.Hidden,
                 };
                 for (int i = 0; i < p.Inv.Length; i++) me.Inventory[i] = p.Inv[i]?.Type;
-                Send(p.Id, new SnapshotMsg { Tick = TickCount, Time = MathUtil.Round2(Time), Players = plist, Enemy = enemy, Me = me });
+                Send(p.Id, new SnapshotMsg { Tick = TickCount, Time = MathUtil.Round2(Time), Players = plist, Enemy = enemy, Stalker = doll, Me = me });
             }
         }
     }

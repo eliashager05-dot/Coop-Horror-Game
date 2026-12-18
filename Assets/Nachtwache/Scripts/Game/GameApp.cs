@@ -29,6 +29,7 @@ namespace Nachtwache.Game
         private float _pingMs;
         private string _portText = GameConst.DefaultPort.ToString();
         private readonly Hud _hud = new Hud();
+        private Tutorial _tutorial;
         private IVoiceChat _voice;
         private float _voiceAcc;
 
@@ -172,6 +173,7 @@ namespace Nachtwache.Game
 
         private void DestroyGame()
         {
+            _tutorial = null;
             if (_game != null)
             {
                 Destroy(_game.gameObject);
@@ -284,6 +286,7 @@ namespace Nachtwache.Game
             _screen = Screen.Game;
             _paused = false;
             _hud.CloseModals(_game);
+            _tutorial = new Tutorial(_settings, _net != null && _net.Mode != NetMode.Solo, gs.Rejoin);
             if (gs.Rejoin) _game.AddToast(_reconnecting ? "Wieder verbunden. Weiter geht's." : "Du bist der Partie wieder beigetreten.", ToastStyle.Important);
             _reconnecting = false;
         }
@@ -303,6 +306,7 @@ namespace Nachtwache.Game
             modal = _hud.ModalOpen(_game);
             _hud.ShowPlayerList = InputAdapter.TabHeld && !modal && !_paused;
             if (_game.Local != null) _game.Local.InputBlocked = _paused || modal || _game.Ended;
+            if (!_game.Ended) _tutorial?.Update(_game, Time.unscaledDeltaTime);
         }
 
         /// <summary>Proximity voice: microphone while in a lobby or match, playback positioned at teammates.</summary>
@@ -372,6 +376,7 @@ namespace Nachtwache.Game
                 case Screen.Game:
                     if (_game == null) break;
                     _hud.Draw(_game, _lobby, _pingMs);
+                    if (!_game.Ended && !_paused) _tutorial?.Draw(_game);
                     if (_game.Ended) DrawResult(s, W, H);
                     else if (_paused) DrawPause(s, W, H);
                     break;
@@ -458,7 +463,10 @@ namespace Nachtwache.Game
             if (_voice.IsAvailable && _settings.VoiceEnabled)
                 UiKit.Bar(new Rect(x + w * 0.72f, y + 9 * s, w * 0.28f, 8 * s), _voice.InputLevel, _voice.Transmitting ? UiKit.Accent : UiKit.Muted, new Color(0, 0, 0, 0.6f));
             y += 30 * s;
-            _settings.ScreenEffects = GUI.Toggle(new Rect(x, y, w, 30 * s), _settings.ScreenEffects, "  Bildeffekte (Filmkorn, Vignette, Farblook)", UiKit.Label);
+            _settings.ScreenEffects = GUI.Toggle(new Rect(x, y, w * 0.6f, 30 * s), _settings.ScreenEffects, "  Bildeffekte (Filmkorn, Vignette)", UiKit.Label);
+            bool tut = GUI.Toggle(new Rect(x + w * 0.6f, y, w * 0.4f, 30 * s), _settings.Tutorial, "  Einsteiger-Tipps", UiKit.Label);
+            if (tut && !_settings.Tutorial) _settings.TutorialBasicsDone = false; // switched back on: show the basics again
+            _settings.Tutorial = tut;
             if (_game != null && _game.Local != null && _game.Local.Fx != null) _game.Local.Fx.enabled = _settings.ScreenEffects;
             y += 44 * s;
             GUI.Label(new Rect(x, y, w, 28 * s), "Schatten", UiKit.Small);
@@ -501,7 +509,8 @@ namespace Nachtwache.Game
                 { "F", "Taschenlampe an/aus (Batterie!)" }, { "1–4 / Mausrad", "Inventarplatz wählen" },
                 { "R / Linksklick", "Gegenstand benutzen (Batterie, Salz)" }, { "G", "Gegenstand ablegen" },
                 { "E auf Mitspieler", "Ausgewählten Gegenstand übergeben" }, { "Tab", "Spielerliste" },
-                { "V", "Push-to-Talk: Sprachchat in der Nähe (der Hohle hört mit)" }, { "Esc", "Pause / Fenster schließen" },
+                { "V", "Push-to-Talk: Sprachchat in der Nähe (der Hohle hört mit)" },
+                { "Linksklick (zuschauen)", "Nächsten Mitspieler beobachten" }, { "Esc", "Pause / Fenster schließen" },
             };
             for (int i = 0; i < rows.GetLength(0); i++)
             {
@@ -512,7 +521,8 @@ namespace Nachtwache.Game
             y += 10 * s;
             GUI.Label(new Rect(x, y, w, 120 * s),
                 "Tipps: Der Hohle reagiert auf Lärm und auf Licht, das ihm ins Gesicht scheint. Schränke verstecken dich – " +
-                "aber nicht, wenn er gesehen hat, wie du hineinkletterst. Geweihtes Salz treibt ihn kurz zurück. Bleibt zusammen.", UiKit.Small);
+                "aber nicht, wenn er gesehen hat, wie du hineinkletterst. Geweihtes Salz treibt ihn kurz zurück. " +
+                "Die Puppe bewegt sich nur, wenn niemand hinsieht: behaltet sie im Blick und schließt Türen hinter euch. Bleibt zusammen.", UiKit.Small);
             y += 120 * s;
             if (GUI.Button(new Rect(x, y, w, 50 * s), "Zurück", UiKit.BigButton)) _screen = Screen.Menu;
         }

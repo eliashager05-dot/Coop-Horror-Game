@@ -528,6 +528,12 @@ namespace Nachtwache.Core.Net
         public bool Visible;
     }
 
+    public sealed class StalkerSnap
+    {
+        public float X, Y, Z, Yaw;
+        public bool Active, Moving;
+    }
+
     public sealed class MeSnap
     {
         public float Stamina, Battery, CaptureTimer, FreeProgress, RescueProgress;
@@ -546,6 +552,7 @@ namespace Nachtwache.Core.Net
         public float Time;
         public List<PlayerSnap> Players = new List<PlayerSnap>();
         public EnemySnap Enemy = new EnemySnap();
+        public StalkerSnap Stalker = new StalkerSnap();
         public MeSnap Me = new MeSnap();
 
         public override void Write(PacketWriter w)
@@ -558,6 +565,8 @@ namespace Nachtwache.Core.Net
             }
             var e = Enemy;
             w.Float(e.X); w.Float(e.Y); w.Float(e.Z); w.Float(e.Yaw); w.Float(e.Speed); w.Byte(e.State); w.Bool(e.Visible);
+            var st = Stalker;
+            w.Float(st.X); w.Float(st.Y); w.Float(st.Z); w.Float(st.Yaw); w.Byte((byte)((st.Active ? 1 : 0) | (st.Moving ? 2 : 0)));
             var m = Me;
             w.Float(m.Stamina); w.Bool(m.Exhausted); w.Float(m.Battery);
             for (int i = 0; i < GameConst.InventorySize; i++) w.Str(m.Inventory[i]);
@@ -577,6 +586,10 @@ namespace Nachtwache.Core.Net
                     Flags = (PlayerFlags)r.Byte(), Rescue = r.Float(),
                 });
             Enemy = new EnemySnap { X = r.Float(), Y = r.Float(), Z = r.Float(), Yaw = r.Float(), Speed = r.Float(), State = r.Byte(), Visible = r.Bool() };
+            Stalker = new StalkerSnap { X = r.Float(), Y = r.Float(), Z = r.Float(), Yaw = r.Float() };
+            byte sf = r.Byte();
+            Stalker.Active = (sf & 1) != 0;
+            Stalker.Moving = (sf & 2) != 0;
             Me = new MeSnap { Stamina = r.Float(), Exhausted = r.Bool(), Battery = r.Float() };
             for (int i = 0; i < GameConst.InventorySize; i++) Me.Inventory[i] = r.Str();
             Me.Selected = r.Int(); Me.State = (LifeState)r.Byte(); Me.Lives = r.Int(); Me.CaptureTimer = r.Float(); Me.FreeProgress = r.Float();
@@ -601,7 +614,7 @@ namespace Nachtwache.Core.Net
         WardrobeCheck, Capture, Freed, Death, Escaped, Left, Unlock, DoorRattle, SecretOpen, Pickup, Drop, Battery, Salt,
         Hide, PowerOn, Lever, LeverReset, ChestOpen, FragmentPlaced, RitualStart, CurseBroken, LockFail, SymbolsResult,
         IntroSlam, DistantScream, Knock, Whisper, Breath, LightsOut, Footsteps, MusicBox, ClockChime, RockingChair, ObjectFall,
-        Rejoined,
+        Rejoined, StalkerAppear, StalkerVanish,
     }
 
     public enum ToastStyle : byte { Info, Important, Danger }

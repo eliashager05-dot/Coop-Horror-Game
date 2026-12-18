@@ -163,6 +163,9 @@ namespace Nachtwache.Game.Audio
                 Add("wardrobe", Creak(11, 0.5f));
                 Add("footsteps_far", FarSteps());
                 Add("wind", Wind());
+                Add("doll_scrape", DollScrape(1), DollScrape(2), DollScrape(3));
+                Add("doll_crack", DollCrack(1), DollCrack(2));
+                Add("catch_hit", CatchHit());
             }
             catch (Exception ex)
             {
@@ -732,6 +735,65 @@ namespace Nachtwache.Game.Audio
                 b[i] = Noise() * Env(t, 0.0005f, 0.01f) + (t > 0.15f ? Mathf.Sin(2 * Mathf.PI * (2000f + t * 3000f) * t) * Env(t - 0.15f, 0.05f, 0.15f) * 0.2f : 0f);
             }
             return ToClip("battery", b, 0.5f);
+        }
+
+        /// <summary>Porcelain feet dragged over boards: a short gritty scrape with tiny clicks.</summary>
+        private static AudioClip DollScrape(int seed)
+        {
+            _rnd = new System.Random(300 + seed);
+            float len = 0.35f + seed * 0.07f;
+            var b = Buf(len);
+            var bp = new Svf(2400f + seed * 500f, 3f);
+            var hp = new OnePole(900f);
+            for (int i = 0; i < b.Length; i++)
+            {
+                float t = (float)i / Rate;
+                float env = Mathf.Sin(Mathf.PI * t / len);
+                float grit = bp.Band(hp.High(Noise())) * (0.6f + 0.4f * Mathf.PerlinNoise(t * 60f, seed));
+                float click = _rnd.NextDouble() < 0.0009 ? 1f : 0f;
+                b[i] = grit * env + click * 0.8f;
+            }
+            Echo(b, 0.06f, 0.3f, 0.3f);
+            return ToClip("doll_scrape", b, 0.7f);
+        }
+
+        /// <summary>Glazed porcelain cracking: sharp ticks with a glassy ring.</summary>
+        private static AudioClip DollCrack(int seed)
+        {
+            _rnd = new System.Random(320 + seed);
+            var b = Buf(0.9f);
+            var hp = new OnePole(1500f);
+            float[] at = { 0f, 0.07f + seed * 0.02f, 0.18f };
+            foreach (float t0 in at)
+            {
+                int s0 = (int)(t0 * Rate);
+                float ring = 3100f + (float)_rnd.NextDouble() * 1800f;
+                for (int i = 0; i < (int)(0.5f * Rate) && s0 + i < b.Length; i++)
+                {
+                    float t = (float)i / Rate;
+                    b[s0 + i] += hp.High(Noise()) * Env(t, 0.0003f, 0.008f) + Mathf.Sin(2 * Mathf.PI * ring * t) * Env(t, 0.0005f, 0.09f) * 0.25f;
+                }
+            }
+            Echo(b, 0.09f, 0.35f, 0.35f);
+            return ToClip("doll_crack", b, 0.85f);
+        }
+
+        /// <summary>The moment you are grabbed: a low body hit under a distorted, falling shriek.</summary>
+        private static AudioClip CatchHit()
+        {
+            _rnd = new System.Random(330);
+            var b = Buf(1.6f);
+            var lp = new OnePole(140f);
+            for (int i = 0; i < b.Length; i++)
+            {
+                float t = (float)i / Rate;
+                float thump = (Mathf.Sin(2 * Mathf.PI * 48f * t) + lp.Low(Noise()) * 3f) * Env(t, 0.001f, 0.25f);
+                float f = 900f * Mathf.Exp(-t * 1.3f) + 140f;
+                float shriek = Mathf.Clamp(Mathf.Sin(2 * Mathf.PI * f * t + Mathf.Sin(t * 70f) * 3f) * 4f, -1f, 1f) * Env(t, 0.01f, 0.45f) * 0.45f;
+                b[i] = thump + shriek;
+            }
+            Echo(b, 0.11f, 0.45f, 0.45f);
+            return ToClip("catch_hit", b, 1f);
         }
 
         private static AudioClip Click()
