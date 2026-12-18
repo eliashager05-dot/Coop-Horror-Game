@@ -32,6 +32,14 @@ namespace Nachtwache.Core.Net
 
         public void Count(int n) => _w.Write((ushort)n);
 
+        /// <summary>Byte blob with a 16-bit length (null is written as empty).</summary>
+        public void Bytes(byte[] v)
+        {
+            int n = v?.Length ?? 0;
+            _w.Write((ushort)n);
+            if (n > 0) _w.Write(v);
+        }
+
         public byte[] ToArray()
         {
             _w.Flush();
@@ -70,6 +78,17 @@ namespace Nachtwache.Core.Net
             string s = _r.ReadString();
             if (s.Length > MaxStringLength) throw new InvalidDataException("string too long");
             return s;
+        }
+
+        public const int MaxBytesLength = 2048;
+
+        public byte[] Bytes()
+        {
+            int n = _r.ReadUInt16();
+            if (n > MaxBytesLength) throw new InvalidDataException("blob too long");
+            var b = _r.ReadBytes(n);
+            if (b.Length != n) throw new EndOfStreamException();
+            return b;
         }
 
         public int Count()

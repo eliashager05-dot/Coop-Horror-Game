@@ -52,7 +52,7 @@ Klänge und die Musik werden **zur Laufzeit prozedural erzeugt**.
 | R / Linksklick | Gegenstand benutzen (Batterie, geweihtes Salz) |
 | G | Gegenstand ablegen |
 | E auf Mitspieler | ausgewählten Gegenstand übergeben |
-| Tab | Spielerliste · Esc: Pause / Fenster schließen · V: Push-to-Talk (Mikrofonpegel) |
+| Tab | Spielerliste · Esc: Pause / Fenster schließen · V: Push-to-Talk (Sprachchat in der Nähe) |
 
 ---
 
@@ -72,6 +72,21 @@ Klänge und die Musik werden **zur Laufzeit prozedural erzeugt**.
   Taschenlampen im Gesicht, geöffnete Türen und Spielerpositionen; durchsucht Schränke; wird mit
   dem Spielfortschritt aggressiver. Ein *Director* steuert Spannung, Beobachtungs-Momente und
   zufällige Ereignisse (Flüstern, Klopfen, Spieluhr, ausfallendes Licht, zuschlagende Türen …).
+- **Die Puppe** (zweiter Gegner): eine lebensgroße Porzellanpuppe aus dem Kinderzimmer. Sie erwacht mit dem
+  ersten Siegelfragment und bewegt sich **nur, solange niemand hinsieht** – dann aber schnell. Gegenmittel:
+  im Blick behalten, sich gegenseitig decken, Türen schließen (sie kann keine öffnen), ihr lange ins Gesicht
+  leuchten oder Salz streuen. Jedes Mal, wenn man wieder hinsieht, steht sie ein wenig anders da.
+- **Gefangennahme-Szene:** Wird man gepackt, reißt es den Blick zum Gesicht des Angreifers, man wird zu ihm
+  gezogen, zu Boden gerissen, alles wird schwarz – und man erwacht dort, wo man hingeschleppt wurde.
+- **Kurzes Tutorial:** In der ersten Minute erklären Tipps Schritt für Schritt Bewegung, Taschenlampe, Lärm,
+  Interaktion, Ziel und Sprachchat; danach erscheinen einmalige Hinweise, wenn etwas Neues passiert (erster
+  Blick auf den Hohlen oder die Puppe, gefangen, Batterie schwach, Ritual). Abschaltbar: *Einsteiger-Tipps*.
+- **Sprachchat in der Nähe:** [V] halten (oder Sprachaktivierung in den Einstellungen). Mitspieler hört man
+  nur in Reichweite, gedämpft durch Wände und Stockwerke – und der Hohle hört mit. Verlorene und Entkommene
+  hören alle, können aber nur untereinander sprechen.
+- **Wiederverbinden:** Bricht die Verbindung eines Mitspielers ab, bleibt sein Ermittler (mit Inventar und
+  Leben) 2 Minuten im Haus stehen, vom Hohlen unbehelligt. Das Spiel verbindet sich automatisch neu und setzt
+  die Partie fort.
 - **Koop:** Gegenstände übergeben, Hebel gleichzeitig ziehen, Gefangene befreien (E halten),
   Ritual geht schneller mit mehr Spielern, Zuschauen nach Tod/Flucht.
 - **Atmosphäre:** dunkle Beleuchtung mit Schatten, flackernde Lampen in der Nähe des Hohlen,
@@ -92,7 +107,7 @@ Assets/Nachtwache/
     Net/             Binäres Netzwerkprotokoll (alle Nachrichten)
     Lobby/           LobbyHost: Beitritt, Bereitschaft, Start, 20-Hz-Simulation
   Scripts/Game/      Unity-Schicht (Darstellung, Eingabe, Audio, UI, Transport)
-    Net/             NetSession (Solo/Host/Client über Netcode for GameObjects), Voice-Vorbereitung
+    Net/             NetSession (Solo/Host/Client über Netcode for GameObjects), Sprachchat
     View/            Prozedurale Level-, Möbel-, Tür-, Lampen-, Gegner- und Spieler-Darstellung
     Player/          First-Person-Controller mit Vorhersage, Taschenlampe, Interaktion
     Audio/           Klangsynthese + Audio-Director (Musikebenen, Verdeckung, Hall)
@@ -110,9 +125,9 @@ docs/                Architektur und Spieldesign
   `.\Tools\Unity\run-unity.ps1 compile`, `… tests`, `… screenshots` oder `… build`. `tests` schreibt
   `Logs/editmode-results.xml`; `screenshots` startet eine Solo-Partie und legt Bilder von
   Eingangshalle, Keller und Gegner in `Screenshots/` ab (auch im Menü *Nachtwache → Screenshots aufnehmen*).
-- **Ohne Unity** (z. B. CI): `dotnet test Tools/CoreTests` – 27 Tests, u. a. ein kompletter
+- **Ohne Unity** (z. B. CI): `dotnet test Tools/CoreTests` – 42 Tests, u. a. ein kompletter
   automatisierter Spieldurchlauf bis zum Sieg, Gefangennahme/Befreiung, KI-Verhalten,
-  Lobby/Beitritt/Host-Wechsel und Schutz gegen fehlerhafte Pakete.
+  Lobby/Beitritt/Host-Wechsel, Wiederverbinden, Puppen-Verhalten, Sprach-Codec/-Weiterleitung und Schutz gegen fehlerhafte Pakete.
 
 ---
 
@@ -123,11 +138,11 @@ docs/                Architektur und Spieldesign
 | Spielkern (Regeln, KI, Rätsel, Lobby, Protokoll) | fertig, automatisiert getestet |
 | Unity-Schicht (Grafik, Steuerung, Audio, UI, Netzwerk) | kompiliert in Unity 6000.0.32f1 ohne Fehler und Warnungen; eine Solo-Partie startet im Editor (automatisierter Screenshot-Lauf ohne Fehler im Log). Steuerung, Audio und Mehrspieler über das Netzwerk wurden noch **nicht von Hand** durchgespielt; Helligkeit, Lichtstärken und Lautstärken brauchen evtl. Feintuning. |
 | Internet-Spiel | nur direkte IP (LAN, Portweiterleitung, VPN). Unity Relay/Lobby-Dienste sind nicht angebunden (Andockstelle: `NetSession`). |
-| Beitreten während einer Partie / Wiederverbinden | nicht unterstützt (wird mit Meldung abgelehnt) |
+| Wiederverbinden | Mitspieler können nach einem Verbindungsabbruch innerhalb von 2 Minuten automatisch wieder einsteigen. Neue Spieler können einer laufenden Partie weiterhin nicht beitreten. |
 | Host verlässt das Spiel | Partie endet für alle (kein Host-Wechsel auf Transportebene) |
-| Sprachchat | **vorbereitet**: Schnittstelle `IVoiceChat`, Push-to-Talk misst den Mikrofonpegel und macht im Spiel Lärm. Sprache wird noch **nicht übertragen**. |
+| Sprachchat | Nähe-Sprachchat über die eigene Verbindung (16 kHz, IMA-ADPCM, ~64 kbit/s pro Sprecher, über den Host weitergeleitet). Noch nicht von Hand mit echten Mikrofonen getestet; Lautstärke ggf. nachjustieren. |
 | Grafik | prozedural aus Grundkörpern – stimmungsvoll, aber keine Künstler-Assets/Animationen |
 | Builds | Windows-64-Bit-Build per Menü oder `run-unity.ps1 build`; startet bis ins Hauptmenü ohne Fehler. Partie und Mehrspieler im Build noch nicht von Hand getestet |
-| Inhalte | eine Karte, ein Gegnertyp |
+| Inhalte | eine Karte, zwei Gegner (der Hohle, die Puppe) |
 
 Details: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md) · [docs/GAMEDESIGN.md](docs/GAMEDESIGN.md)

@@ -36,6 +36,7 @@ namespace Nachtwache.Core.Sim
         public readonly Rng Rng;
         public readonly World World;
         public readonly Enemy Enemy;
+        public readonly Stalker Stalker;
         public readonly Director Director;
         public readonly DifficultySettings Diff;
         public readonly SessionConfig Config;
@@ -81,6 +82,7 @@ namespace Nachtwache.Core.Sim
                 Players[info.Id] = ps;
             }
             Enemy = new Enemy(this, def.EnemySpawn);
+            Stalker = new Stalker(this);
             Director = new Director(this);
         }
 
@@ -114,18 +116,21 @@ namespace Nachtwache.Core.Sim
 
         public void Start()
         {
-            var infos = Players.Values.Select(p => new PlayerInfo { Id = p.Id, Name = p.Name, Color = p.Color }).ToList();
-            foreach (var p in Players.Values)
-            {
-                var m = new GameStartMsg
-                {
-                    Seed = Config.Seed, MapId = Config.MapId, Difficulty = Config.Difficulty, You = p.Id, Lives = p.Lives,
-                    SpawnX = p.X, SpawnY = p.Y, SpawnZ = p.Z, SpawnYaw = p.Yaw, Players = infos,
-                };
-                World.FillStart(m);
-                Send(p.Id, m);
-            }
+            foreach (var p in Players.Values) Send(p.Id, BuildStart(p, false));
             UpdateObjective(true);
+        }
+
+        /// <summary>Full world state for one player: sent at the start and again when a player rejoins.</summary>
+        private GameStartMsg BuildStart(PlayerState p, bool rejoin)
+        {
+            var m = new GameStartMsg
+            {
+                Seed = Config.Seed, MapId = Config.MapId, Difficulty = Config.Difficulty, You = p.Id, Lives = p.Lives,
+                SpawnX = p.X, SpawnY = p.Y, SpawnZ = p.Z, SpawnYaw = p.Yaw, Rejoin = rejoin,
+                Players = Players.Values.Select(q => new PlayerInfo { Id = q.Id, Name = q.Name, Color = q.Color }).ToList(),
+            };
+            World.FillStart(m);
+            return m;
         }
 
         // ================================================================ queries
@@ -152,7 +157,7 @@ namespace Nachtwache.Core.Sim
         public PlayerState HiddenIn(string propId)
         {
             foreach (var p in Players.Values)
-                if (p.Hidden == propId && p.State == LifeState.Alive) return p;
+                if (p.Hidden == propId && p.State == LifeState.Alive && p.Connected) return p;
             return null;
         }
 
@@ -160,7 +165,8 @@ namespace Nachtwache.Core.Sim
         {
             bool In(float x, float z, int s, float r) => s == storey && x + r > cx && x - r < cx + 1 && z + r > cz && z - r < cz + 1;
             foreach (var p in Players.Values)
-                if (p.State == LifeState.Alive && p.Hidden == null && In(p.X, p.Z, p.Storey, GameConst.PlayerRadius)) return true;
+                if (p.State == LifeState.Alive && p.Connected && p.Hidden == null && In(p.X, p.Z, p.Storey, GameConst.PlayerRadius)) return true;
+            if (Stalker.Active && In(Stalker.X, Stalker.Z, Stalker.Storey, 0.25f)) return true;
             return Enemy.Visible && In(Enemy.X, Enemy.Z, Enemy.Storey, 0.3f);
         }
 
@@ -345,7 +351,7 @@ namespace Nachtwache.Core.Sim
 
         private void InteractPlayer(PlayerState p, int targetId)
         {
-            if (!Players.TryGetValue(targetId, out var t) || t == p || t.State != LifeState.Alive || t.Hidden != null) return;
+            if (!Players.TryGetValue(targetId, out var t) || t == p || !t.Connected || t.State != LifeState.Alive || t.Hidden != null) return;
             if (!InRange(p, t.Storey, t.X, t.Z, 2.6f)) return;
             var item = p.Inv[p.Sel];
             if (item == null)
@@ -551,6 +557,16 @@ namespace Nachtwache.Core.Sim
             }
             if (info.Kind == ItemKind.Salt)
             {
+                var doll = Stalker;
+                if (doll.Active && doll.Storey == p.Storey && MathUtil.Dist2D(doll.X, doll.Z, p.X, p.Z) < 4.5f &&
+                    Map.LineOfSight(p.Storey, p.X, p.Z, doll.X, doll.Z))
+                {
+                    p.Inv[p.Sel] = null;
+                    doll.Withdraw(StalkerConst.SaltBanish, "salt");
+                    Emit(new EventMsg { Kind = EventKind.Salt, X = p.X, Y = p.Y + 1f, Z = p.Z, Value = p.Id });
+                    Toast($"{p.Name} hat die Puppe mit Salz vertrieben!", -1, ToastStyle.Important);
+                    return;
+                }
                 var e = Enemy;
                 bool near = e.Visible && e.Storey == p.Storey && MathUtil.Dist2D(e.X, e.Z, p.X, p.Z) < 5.5f &&
                             Map.LineOfSight(p.Storey, p.X, p.Z, e.X, e.Z) && e.State != EnemyState.Retreat && e.State != EnemyState.Stunned;
@@ -691,17 +707,90 @@ namespace Nachtwache.Core.Sim
             else Toast($"{p.Name} hat sich selbst befreit.", -1, ToastStyle.Important);
         }
 
-        /// <summary>Remove a disconnected player from the running game.</summary>
+        // ================================================================ connection loss / rejoin
+        /// <summary>
+        /// A player's connection dropped. The investigator stays in the house, frozen and ignored by the
+        /// entity, keeping inventory and lives, for <see cref="GameConst.RejoinGrace"/> seconds. If they
+        /// reconnect in time (<see cref="RejoinPlayer"/>) they continue where they were; otherwise
+        /// they are removed for good.
+        /// </summary>
+        public void DisconnectPlayer(int id)
+        {
+            if (Ended || !Players.TryGetValue(id, out var p) || !p.Connected) return;
+            p.Connected = false;
+            p.AwaySince = Time;
+            p.Hold = null;
+            p.Noise = 0;
+            p.VoiceNoise = 0;
+            p.Moving = false;
+            p.Sprinting = false;
+            Toast($"{p.Name} hat die Verbindung verloren und kann wieder beitreten.");
+            Emit(new EventMsg { Kind = EventKind.Left, Value = p.Id, Flag = true });
+            if (!Players.Values.Any(q => q.Connected)) End("abandoned");
+        }
+
+        /// <summary>Whether a disconnected player may still take their place again.</summary>
+        public bool CanRejoin(int id) => !Ended && Players.TryGetValue(id, out var p) && !p.Connected && p.AwaySince >= 0;
+
+        /// <summary>A disconnected player is back: resend the full world state and resume.</summary>
+        public bool RejoinPlayer(int id)
+        {
+            if (!CanRejoin(id)) return false;
+            var p = Players[id];
+            p.Connected = true;
+            p.AwaySince = -1;
+            p.LastInputAt = Time;
+            if (p.State == LifeState.Alive) p.SafeUntil = MathF.Max(p.SafeUntil, Time + GameConst.RejoinProtection);
+            Send(p.Id, BuildStart(p, true));
+            Send(p.Id, new PatchMsg { Objective = ComputeObjective() });
+            Emit(new EventMsg { Kind = EventKind.Rejoined, Value = p.Id });
+            foreach (var q in Players.Values)
+                if (q != p) Toast($"{p.Name} ist wieder da.", q.Id, ToastStyle.Important);
+            return true;
+        }
+
+        /// <summary>Remove a player from the running game for good (items drop, counts as lost).</summary>
         public void RemovePlayer(int id)
         {
-            if (!Players.TryGetValue(id, out var p) || !p.Connected) return;
+            if (!Players.TryGetValue(id, out var p)) return;
+            bool wasAway = !p.Connected && p.AwaySince >= 0;
+            if (!p.Connected && !wasAway) return;
             if (p.State == LifeState.Alive || p.State == LifeState.Captured) DropAll(p);
             p.Connected = false;
+            p.AwaySince = -1;
             if (p.State != LifeState.Escaped) p.State = LifeState.Dead;
             p.Hidden = null;
-            Toast($"{p.Name} hat die Verbindung verloren.");
-            Emit(new EventMsg { Kind = EventKind.Left, Value = p.Id });
+            Toast(wasAway ? $"{p.Name} ist nicht zurückgekehrt." : $"{p.Name} hat die Verbindung verloren.");
+            if (!wasAway) Emit(new EventMsg { Kind = EventKind.Left, Value = p.Id });
             if (!Players.Values.Any(q => q.Connected)) End("abandoned");
+        }
+
+        private void ExpireAwayPlayers()
+        {
+            foreach (var p in Players.Values.ToList())
+                if (!p.Connected && p.AwaySince >= 0 && Time - p.AwaySince > GameConst.RejoinGrace) RemovePlayer(p.Id);
+        }
+
+        // ================================================================ voice
+        /// <summary>
+        /// Proximity voice routing: should the host forward <paramref name="speakerId"/>'s voice to
+        /// <paramref name="listenerId"/>? Investigators in the house hear each other within range
+        /// (playback attenuates further). The lost and the escaped hear everyone but can only be
+        /// heard by each other.
+        /// </summary>
+        public bool CanHear(int speakerId, int listenerId)
+        {
+            if (speakerId == listenerId) return false;
+            if (!Players.TryGetValue(speakerId, out var s) || !Players.TryGetValue(listenerId, out var l)) return false;
+            if (!s.Connected || !l.Connected) return false;
+            bool sOut = s.State == LifeState.Dead || s.State == LifeState.Escaped;
+            bool lOut = l.State == LifeState.Dead || l.State == LifeState.Escaped;
+            if (sOut) return lOut;
+            if (lOut) return true;
+            int ds = Math.Abs(s.Storey - l.Storey);
+            if (ds > 1) return false;
+            float d = MathUtil.Dist2D(s.X, s.Z, l.X, l.Z);
+            return ds == 0 ? d <= GameConst.VoiceRange : d <= GameConst.VoiceRange * 0.4f;
         }
 
         // ================================================================ tick
@@ -718,9 +807,12 @@ namespace Nachtwache.Core.Sim
                 Emit(At(EventKind.IntroSlam, ex.CX + 0.5f, GameConst.FloorY(ex.Storey) + 1.5f, ex.CZ));
             }
 
+            ExpireAwayPlayers();
+            if (Ended) return;
             UpdatePlayers(dt);
             Director.Update(dt);
             if (!Enemy.Frozen) Enemy.Update(dt);
+            if (!Ended) Stalker.Update(dt);
             QuietTime = Enemy.State == EnemyState.Hunt ? 0 : QuietTime + dt;
             UpdatePuzzles(dt);
             Noises.RemoveAll(n => Time - n.Time >= 0.35f);
@@ -838,15 +930,20 @@ namespace Nachtwache.Core.Sim
 
         private void CheckEnd()
         {
-            int alive = 0, captured = 0, escaped = 0;
+            int alive = 0, captured = 0, escaped = 0, away = 0;
             foreach (var p in Players.Values)
             {
                 if (p.State == LifeState.Escaped) escaped++;
-                if (!p.Connected) continue;
+                if (!p.Connected)
+                {
+                    // someone who may still reconnect can still act: wait for them
+                    if (p.AwaySince >= 0 && (p.State == LifeState.Alive || p.State == LifeState.Captured)) away++;
+                    continue;
+                }
                 if (p.State == LifeState.Alive) alive++;
                 else if (p.State == LifeState.Captured) captured++;
             }
-            if (alive == 0 && captured == 0) End(escaped > 0 ? "victory" : "defeat");
+            if (alive == 0 && captured == 0 && away == 0) End(escaped > 0 ? "victory" : "defeat");
         }
 
         public void End(string result)
@@ -857,7 +954,7 @@ namespace Nachtwache.Core.Sim
             var msg = new GameEndMsg
             {
                 Result = result, Time = MathF.Round(Time), Fragments = World.FragmentsPlaced, RitualDone = World.RitualDone,
-                Hunts = Enemy.StatHunts, EnemyCaptures = Enemy.StatCaptures,
+                Hunts = Enemy.StatHunts, EnemyCaptures = Enemy.StatCaptures + Stalker.StatCaptures,
                 Players = Players.Values.Select(p => new PlayerResult
                 {
                     Id = p.Id, Name = p.Name, Color = p.Color, State = p.State, Captures = p.StatCaptures, Rescues = p.StatRescues, Items = p.StatItems,
@@ -925,6 +1022,7 @@ namespace Nachtwache.Core.Sim
                 });
             }
             var enemy = Enemy.Snapshot();
+            var doll = Stalker.Snapshot();
             bool solo = ActivePlayerCount() <= 1;
             foreach (var p in Players.Values)
             {
@@ -937,7 +1035,7 @@ namespace Nachtwache.Core.Sim
                     RescueProgress = MathUtil.Round2(p.RescueProgress / GameConst.RescueTime), Hidden = p.Hidden,
                 };
                 for (int i = 0; i < p.Inv.Length; i++) me.Inventory[i] = p.Inv[i]?.Type;
-                Send(p.Id, new SnapshotMsg { Tick = TickCount, Time = MathUtil.Round2(Time), Players = plist, Enemy = enemy, Me = me });
+                Send(p.Id, new SnapshotMsg { Tick = TickCount, Time = MathUtil.Round2(Time), Players = plist, Enemy = enemy, Stalker = doll, Me = me });
             }
         }
     }

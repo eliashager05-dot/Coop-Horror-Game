@@ -12,7 +12,7 @@ namespace Nachtwache.Game
     /// <summary>Application flow: main menu → (solo | host | join) → lobby → game → result → lobby.</summary>
     public sealed class GameApp : MonoBehaviour
     {
-        private enum Screen { Menu, Settings, Controls, Connecting, Lobby, Game }
+        private enum Screen { Menu, Settings, Controls, Connecting, Lobby, Game, Reconnecting }
 
         private Screen _screen = Screen.Menu;
         private Screen _settingsReturn = Screen.Menu;
@@ -29,8 +29,18 @@ namespace Nachtwache.Game
         private float _pingMs;
         private string _portText = GameConst.DefaultPort.ToString();
         private readonly Hud _hud = new Hud();
-        private readonly IVoiceChat _voice = new MicrophoneActivity();
+        private Tutorial _tutorial;
+        private IVoiceChat _voice;
         private float _voiceAcc;
+
+        /// <summary>Identifies this game instance to a host, so a lost connection can rejoin its seat.</summary>
+        private static readonly string ClientToken = Guid.NewGuid().ToString("N");
+        private string _joinAddr = "127.0.0.1";
+        private ushort _joinPort = GameConst.DefaultPort;
+        private bool _reconnecting;
+        private float _reconnectDeadline;
+        private float _nextAttemptAt;
+        private int _attempts;
         private Camera _menuCam;
         private float _menuTime;
 
@@ -39,6 +49,11 @@ namespace Nachtwache.Game
             _settings = Settings.Load();
             _settings.Apply();
             CreateMenuCamera();
+            var voiceRoot = new GameObject("Voice").transform;
+            voiceRoot.SetParent(transform, false);
+            _voice = new ProximityVoiceChat(voiceRoot);
+            _voice.FrameReady += f => _net?.Send(f);
+            _hud.Voice = _voice;
             Core.Log.Info("[Nachtwache] gestartet");
         }
 
@@ -66,34 +81,76 @@ namespace Nachtwache.Game
         private void StartHost()
         {
             ResetSession();
-            _net = new NetSession();
-            _net.Failed += OnNetFailed;
-            if (!_net.StartHost(_settings.PlayerName, ParsePort())) { ShowError(_net.FailReason); ResetSession(); return; }
+            var net = _net = new NetSession();
+            net.Failed += OnNetFailed;
+            if (!net.StartHost(_settings.PlayerName, ParsePort())) { ShowError(net.FailReason); ResetSession(); return; }
             _screen = Screen.Connecting;
         }
 
         private void StartJoin()
         {
             ResetSession();
-            _net = new NetSession();
-            _net.Failed += OnNetFailed;
+            _reconnecting = false;
             string addr = (_settings.LastAddress ?? "").Trim();
             ushort port = ParsePort();
             int colon = addr.LastIndexOf(':');
             if (colon > 0 && ushort.TryParse(addr.Substring(colon + 1), out var p)) { port = p; addr = addr.Substring(0, colon); }
             if (addr.Length == 0) addr = "127.0.0.1";
             if (addr == "localhost") addr = "127.0.0.1";
-            if (!_net.StartClient(_settings.PlayerName, addr, port)) { ShowError(_net.FailReason); ResetSession(); return; }
-            _screen = Screen.Connecting;
+            _joinAddr = addr;
+            _joinPort = port;
+            if (ConnectClient()) _screen = Screen.Connecting;
+        }
+
+        /// <summary>Connect to the remembered host. A failure is reported through OnNetFailed.</summary>
+        private bool ConnectClient()
+        {
+            var net = _net = new NetSession();
+            net.Failed += OnNetFailed;
+            return net.StartClient(_settings.PlayerName, _joinAddr, _joinPort, ClientToken) && _net == net;
         }
 
         private ushort ParsePort() => ushort.TryParse(_portText, out var p) && p > 0 ? p : GameConst.DefaultPort;
 
         private void OnNetFailed(string reason)
         {
-            ShowError(reason);
+            var net = _net;
+            string hostError = net?.HostError;
+            bool lostMidMatch = net != null && net.Mode == NetMode.Client && (_reconnecting || (_game != null && !_game.Ended));
+            if (lostMidMatch && hostError == null && (!_reconnecting || Time.unscaledTime < _reconnectDeadline))
+            {
+                // keep trying to get back into the running match; the host keeps our seat
+                if (!_reconnecting)
+                {
+                    _reconnecting = true;
+                    _attempts = 0;
+                    _reconnectDeadline = Time.unscaledTime + GameConst.RejoinGrace - 5f;
+                    Core.Log.Warn("[Net] Verbindung verloren, versuche wieder beizutreten: " + reason);
+                }
+                ResetSession();
+                _nextAttemptAt = Time.unscaledTime + (_attempts == 0 ? 1f : 3f);
+                _screen = Screen.Reconnecting;
+                return;
+            }
+            _reconnecting = false;
+            ShowError(hostError ?? reason);
             ResetSession();
             _screen = Screen.Menu;
+        }
+
+        private void UpdateReconnect()
+        {
+            if (!_reconnecting || _net != null || Time.unscaledTime < _nextAttemptAt) return;
+            if (Time.unscaledTime > _reconnectDeadline)
+            {
+                _reconnecting = false;
+                ShowError("Wiederverbinden fehlgeschlagen. Der Host ist nicht mehr erreichbar.");
+                _screen = Screen.Menu;
+                return;
+            }
+            _attempts++;
+            if (!ConnectClient() && _net == null) return; // OnNetFailed already scheduled the next attempt
+            _screen = Screen.Reconnecting;
         }
 
         private void ResetSession()
@@ -110,10 +167,13 @@ namespace Nachtwache.Game
             _ready = false;
             _paused = false;
             _voice.SetTransmitting(false);
+            _voice.SetCapture(false);
+            _voice.Clear();
         }
 
         private void DestroyGame()
         {
+            _tutorial = null;
             if (_game != null)
             {
                 Destroy(_game.gameObject);
@@ -124,6 +184,7 @@ namespace Nachtwache.Game
 
         private void LeaveToMenu()
         {
+            _reconnecting = false;
             ResetSession();
             _screen = Screen.Menu;
         }
@@ -154,7 +215,9 @@ namespace Nachtwache.Game
                 }
             }
             _menuTime += Time.unscaledDeltaTime;
+            UpdateReconnect();
             HandleGameInput();
+            UpdateVoice(Time.unscaledDeltaTime);
             UpdateCursor();
         }
 
@@ -174,6 +237,13 @@ namespace Nachtwache.Game
                 case LobbyStateMsg l:
                     _lobby = l;
                     if (_screen == Screen.Connecting) _screen = Screen.Lobby;
+                    if (_reconnecting && !l.InGame)
+                    {
+                        // the match ended while we were away: we simply joined the lobby again
+                        _reconnecting = false;
+                        _screen = Screen.Lobby;
+                        ShowError("Die Partie ist inzwischen vorbei – du bist wieder in der Lobby.");
+                    }
                     if (!l.InGame && _game != null && !_game.Ended)
                     {
                         // the session was aborted by the host (error) – back to the lobby
@@ -185,6 +255,9 @@ namespace Nachtwache.Game
                     break;
                 case GameStartMsg gs:
                     BeginGame(gs);
+                    break;
+                case VoiceDownMsg v:
+                    _voice.Receive(v);
                     break;
                 default:
                     _game?.Handle(msg);
@@ -213,6 +286,9 @@ namespace Nachtwache.Game
             _screen = Screen.Game;
             _paused = false;
             _hud.CloseModals(_game);
+            _tutorial = new Tutorial(_settings, _net != null && _net.Mode != NetMode.Solo, gs.Rejoin);
+            if (gs.Rejoin) _game.AddToast(_reconnecting ? "Wieder verbunden. Weiter geht's." : "Du bist der Partie wieder beigetreten.", ToastStyle.Important);
+            _reconnecting = false;
         }
 
         private void HandleGameInput()
@@ -230,13 +306,37 @@ namespace Nachtwache.Game
             modal = _hud.ModalOpen(_game);
             _hud.ShowPlayerList = InputAdapter.TabHeld && !modal && !_paused;
             if (_game.Local != null) _game.Local.InputBlocked = _paused || modal || _game.Ended;
+            if (!_game.Ended) _tutorial?.Update(_game, Time.unscaledDeltaTime);
+        }
 
-            // voice activity (push-to-talk)
-            if (_settings.VoiceEnabled && _game.Me.State == LifeState.Alive)
+        /// <summary>Proximity voice: microphone while in a lobby or match, playback positioned at teammates.</summary>
+        private void UpdateVoice(float dt)
+        {
+            bool active = _settings.VoiceEnabled && _net != null && _net.Connected && (_screen == Screen.Lobby || _screen == Screen.Game ||
+                (_screen == Screen.Settings && (_settingsReturn == Screen.Lobby || _settingsReturn == Screen.Game)));
+            _voice.SetCapture(active);
+            _voice.Volume = _settings.VoiceVolume;
+            bool talk = _settings.VoiceOpenMic ? _voice.InputLevel > 0.08f : InputAdapter.VoiceHeld && !(_screen == Screen.Game && _paused);
+            _voice.SetTransmitting(active && talk);
+
+            var game = _screen == Screen.Game ? _game : null;
+            if (game != null && game.Local != null)
             {
-                _voice.SetTransmitting(InputAdapter.VoiceHeld && !_paused);
-                _voice.Tick(Time.unscaledDeltaTime);
-                _voiceAcc += Time.unscaledDeltaTime;
+                _voice.SetWorld(game.Map, game.Local.Camera.transform);
+                bool meOut = game.Me.State == LifeState.Dead || game.Me.State == LifeState.Escaped;
+                foreach (var av in game.Avatars.Values)
+                {
+                    bool theyOut = (av.Flags & (PlayerFlags.Dead | PlayerFlags.Escaped)) != 0;
+                    _voice.SetPeerAnchor(av.Id, meOut || theyOut || !av.gameObject.activeSelf ? (Vector3?)null : av.HeadPosition);
+                }
+            }
+            else _voice.SetWorld(null, null);
+            _voice.Tick(dt);
+
+            // talking makes noise the entity can hear
+            if (game != null && game.Me.State == LifeState.Alive && _voice.Transmitting)
+            {
+                _voiceAcc += dt;
                 if (_voiceAcc > 0.2f && _voice.LocalLevel > 0.05f)
                 {
                     _voiceAcc = 0;
@@ -271,10 +371,12 @@ namespace Nachtwache.Game
                 case Screen.Settings: DrawSettings(s, W, H); break;
                 case Screen.Controls: DrawControls(s, W, H); break;
                 case Screen.Connecting: DrawConnecting(s, W, H); break;
+                case Screen.Reconnecting: DrawReconnecting(s, W, H); break;
                 case Screen.Lobby: DrawLobby(s, W, H); break;
                 case Screen.Game:
                     if (_game == null) break;
                     _hud.Draw(_game, _lobby, _pingMs);
+                    if (!_game.Ended && !_paused) _tutorial?.Draw(_game);
                     if (_game.Ended) DrawResult(s, W, H);
                     else if (_paused) DrawPause(s, W, H);
                     break;
@@ -350,9 +452,21 @@ namespace Nachtwache.Game
             _settings.SfxVolume = Slider(ref y, x, w, s, $"Effekte: {_settings.SfxVolume * 100:0}%", _settings.SfxVolume, 0f, 1f);
             _settings.InvertY = GUI.Toggle(new Rect(x, y, w, 30 * s), _settings.InvertY, "  Maus-Y invertieren", UiKit.Label);
             y += 36 * s;
-            _settings.VoiceEnabled = GUI.Toggle(new Rect(x, y, w, 30 * s), _settings.VoiceEnabled, "  Mikrofon-Aktivität [V] (Sprechen macht Lärm – Sprachübertragung folgt)", UiKit.Label);
-            y += 36 * s;
-            _settings.ScreenEffects = GUI.Toggle(new Rect(x, y, w, 30 * s), _settings.ScreenEffects, "  Bildeffekte (Filmkorn, Vignette, Farblook)", UiKit.Label);
+            _settings.VoiceVolume = Slider(ref y, x, w, s, $"Stimmen der Mitspieler: {_settings.VoiceVolume * 100:0}%", _settings.VoiceVolume, 0f, 2f);
+            _settings.VoiceEnabled = GUI.Toggle(new Rect(x, y, w * 0.5f, 30 * s), _settings.VoiceEnabled, "  Sprachchat (Nähe)", UiKit.Label);
+            GUI.enabled = _settings.VoiceEnabled;
+            _settings.VoiceOpenMic = GUI.Toggle(new Rect(x + w * 0.5f, y, w * 0.5f, 30 * s), _settings.VoiceOpenMic, "  Sprachaktivierung statt [V]", UiKit.Label);
+            GUI.enabled = true;
+            y += 32 * s;
+            string micInfo = !_voice.IsAvailable ? "Kein Mikrofon gefunden." : _settings.VoiceOpenMic ? "Offenes Mikrofon – wer spricht, ist zu hören. Und der Hohle hört mit." : "[V] halten zum Sprechen. Der Hohle hört mit.";
+            GUI.Label(new Rect(x, y, w * 0.7f, 24 * s), micInfo, UiKit.Small);
+            if (_voice.IsAvailable && _settings.VoiceEnabled)
+                UiKit.Bar(new Rect(x + w * 0.72f, y + 9 * s, w * 0.28f, 8 * s), _voice.InputLevel, _voice.Transmitting ? UiKit.Accent : UiKit.Muted, new Color(0, 0, 0, 0.6f));
+            y += 30 * s;
+            _settings.ScreenEffects = GUI.Toggle(new Rect(x, y, w * 0.6f, 30 * s), _settings.ScreenEffects, "  Bildeffekte (Filmkorn, Vignette)", UiKit.Label);
+            bool tut = GUI.Toggle(new Rect(x + w * 0.6f, y, w * 0.4f, 30 * s), _settings.Tutorial, "  Einsteiger-Tipps", UiKit.Label);
+            if (tut && !_settings.Tutorial) _settings.TutorialBasicsDone = false; // switched back on: show the basics again
+            _settings.Tutorial = tut;
             if (_game != null && _game.Local != null && _game.Local.Fx != null) _game.Local.Fx.enabled = _settings.ScreenEffects;
             y += 44 * s;
             GUI.Label(new Rect(x, y, w, 28 * s), "Schatten", UiKit.Small);
@@ -395,7 +509,8 @@ namespace Nachtwache.Game
                 { "F", "Taschenlampe an/aus (Batterie!)" }, { "1–4 / Mausrad", "Inventarplatz wählen" },
                 { "R / Linksklick", "Gegenstand benutzen (Batterie, Salz)" }, { "G", "Gegenstand ablegen" },
                 { "E auf Mitspieler", "Ausgewählten Gegenstand übergeben" }, { "Tab", "Spielerliste" },
-                { "V", "Push-to-Talk (Mikrofonpegel → Lärm)" }, { "Esc", "Pause / Fenster schließen" },
+                { "V", "Push-to-Talk: Sprachchat in der Nähe (der Hohle hört mit)" },
+                { "Linksklick (zuschauen)", "Nächsten Mitspieler beobachten" }, { "Esc", "Pause / Fenster schließen" },
             };
             for (int i = 0; i < rows.GetLength(0); i++)
             {
@@ -406,7 +521,8 @@ namespace Nachtwache.Game
             y += 10 * s;
             GUI.Label(new Rect(x, y, w, 120 * s),
                 "Tipps: Der Hohle reagiert auf Lärm und auf Licht, das ihm ins Gesicht scheint. Schränke verstecken dich – " +
-                "aber nicht, wenn er gesehen hat, wie du hineinkletterst. Geweihtes Salz treibt ihn kurz zurück. Bleibt zusammen.", UiKit.Small);
+                "aber nicht, wenn er gesehen hat, wie du hineinkletterst. Geweihtes Salz treibt ihn kurz zurück. " +
+                "Die Puppe bewegt sich nur, wenn niemand hinsieht: behaltet sie im Blick und schließt Türen hinter euch. Bleibt zusammen.", UiKit.Small);
             y += 120 * s;
             if (GUI.Button(new Rect(x, y, w, 50 * s), "Zurück", UiKit.BigButton)) _screen = Screen.Menu;
         }
@@ -417,6 +533,17 @@ namespace Nachtwache.Game
             string dots = new string('.', 1 + (int)(_menuTime * 2f) % 3);
             GUI.Label(new Rect(0, H / 2 - 40 * s, W, 40 * s), "Verbinde" + dots, new GUIStyle(UiKit.Header) { alignment = TextAnchor.MiddleCenter });
             if (GUI.Button(new Rect(W / 2 - 120 * s, H / 2 + 20 * s, 240 * s, 46 * s), "Abbrechen", UiKit.Button)) LeaveToMenu();
+        }
+
+        private void DrawReconnecting(float s, float W, float H)
+        {
+            Background(W, H);
+            string dots = new string('.', 1 + (int)(_menuTime * 2f) % 3);
+            GUI.Label(new Rect(0, H / 2 - 90 * s, W, 44 * s), "Verbindung verloren", new GUIStyle(UiKit.Header) { alignment = TextAnchor.MiddleCenter });
+            int left = Mathf.Max(0, Mathf.CeilToInt(_reconnectDeadline - Time.unscaledTime));
+            GUI.Label(new Rect(0, H / 2 - 36 * s, W, 30 * s), $"Verbinde erneut mit dem Host{dots}  (Versuch {Mathf.Max(1, _attempts)} · noch {left} s)", UiKit.Center);
+            GUI.Label(new Rect(0, H / 2 - 4 * s, W, 30 * s), "Dein Ermittler wartet im Haus. Der Hohle lässt ihn so lange in Ruhe.", UiKit.Center);
+            if (GUI.Button(new Rect(W / 2 - 120 * s, H / 2 + 40 * s, 240 * s, 46 * s), "Abbrechen", UiKit.Button)) LeaveToMenu();
         }
 
         private void DrawLobby(float s, float W, float H)
@@ -442,7 +569,8 @@ namespace Nachtwache.Game
                 {
                     var p = _lobby.Players[i];
                     UiKit.Fill(new Rect(r.x, r.y + 12 * s, 20 * s, 20 * s), View.Gfx.Hex(p.Color, Color.gray));
-                    GUI.Label(new Rect(r.x + 34 * s, r.y + 6 * s, 380 * s, 32 * s), p.Name + (p.Id == _myId ? "  (du)" : ""), UiKit.Label);
+                    bool talking = p.Id == _myId ? _voice.Transmitting : _voice.IsSpeaking(p.Id);
+                    GUI.Label(new Rect(r.x + 34 * s, r.y + 6 * s, 380 * s, 32 * s), p.Name + (p.Id == _myId ? "  (du)" : "") + (talking ? "  · spricht" : "") + (p.Online ? "" : "  · getrennt"), UiKit.Label);
                     string tag = p.Host ? "Host" : p.Ready ? "bereit" : "nicht bereit";
                     GUI.Label(new Rect(r.xMax - 180 * s, r.y + 6 * s, 180 * s, 32 * s), tag, new GUIStyle(UiKit.Label) { alignment = TextAnchor.MiddleRight, normal = { textColor = p.Host ? UiKit.Accent : p.Ready ? new Color(0.5f, 0.9f, 0.5f) : UiKit.Muted } });
                 }

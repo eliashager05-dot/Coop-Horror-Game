@@ -48,6 +48,16 @@ namespace Nachtwache.Game.Player
         private float _flickerT;
         private bool _wasMoving;
 
+        // catch scene (a monster grabbed us): camera is taken away from the player for a few seconds
+        private const float SceneLength = 3.6f;
+        private float _scene;
+        private Vector3 _sceneFrom, _sceneFace;
+        private Quaternion _sceneRotFrom;
+        private bool _sceneWhisper;
+
+        /// <summary>True while the "you got caught" sequence plays.</summary>
+        public bool InCatchScene => _scene > 0f;
+
         public float Yaw => _yaw;
         public Vector3 Position => new Vector3(_move.X, _move.Y, _move.Z);
         public int Storey => GameConst.StoreyFromY(_move.Y + 0.2f);
@@ -104,6 +114,86 @@ namespace Nachtwache.Game.Player
 
         public void Shake(float amount) => _shake = Mathf.Max(_shake, amount);
 
+        /// <summary>
+        /// Play the capture sequence: the view snaps to the attacker's face, is pulled towards it,
+        /// then dragged down into darkness. The host has already moved us; the camera stays at the
+        /// spot of the attack until the screen is black.
+        /// </summary>
+        public void PlayCatchScene(Vector3 attackerFace)
+        {
+            var t = Camera.transform;
+            _sceneFrom = t.position;
+            _sceneRotFrom = t.rotation;
+            _sceneFace = attackerFace;
+            if ((_sceneFace - _sceneFrom).sqrMagnitude < 0.04f) _sceneFace = _sceneFrom + t.forward * 0.6f;
+            _scene = 0.0001f;
+            _sceneWhisper = false;
+            _shake = 1.2f;
+        }
+
+        /// <returns>true while the scene owns the camera</returns>
+        private bool UpdateCatchScene(float dt)
+        {
+            if (_scene <= 0f) return false;
+            _scene += dt;
+            float t = _scene;
+            var cam = Camera.transform;
+            var toFace = _sceneFace - _sceneFrom;
+            var face = Quaternion.LookRotation(toFace.normalized);
+            var jitter = Quaternion.Euler(Random.Range(-1f, 1f) * _shake * 3f, Random.Range(-1f, 1f) * _shake * 3f, Random.Range(-1f, 1f) * _shake * 4f);
+            _shake = Mathf.Max(0, _shake - dt * 0.4f);
+            float baseFov = _g.Settings.Fov;
+            if (t < 0.22f)
+            {
+                // whipped around to face it
+                float k = t / 0.22f;
+                k = k * k * (3f - 2f * k);
+                cam.SetPositionAndRotation(_sceneFrom, Quaternion.Slerp(_sceneRotFrom, face, k) * jitter);
+                Camera.fieldOfView = Mathf.Lerp(baseFov, baseFov - 22f, k);
+                _g.Blackout = 0f;
+                return true;
+            }
+            if (t < 1.3f)
+            {
+                // held, pulled towards its face
+                float k = (t - 0.22f) / 1.08f;
+                cam.SetPositionAndRotation(Vector3.Lerp(_sceneFrom, _sceneFace, 0.35f * k * k), face * jitter);
+                Camera.fieldOfView = Mathf.Lerp(baseFov - 22f, baseFov - 30f, k);
+                _g.Blackout = 0f;
+                return true;
+            }
+            if (t < 2.1f)
+            {
+                // dragged down and away; the world goes dark
+                float k = (t - 1.3f) / 0.8f;
+                var pos = Vector3.Lerp(_sceneFrom, _sceneFace, 0.35f) + Vector3.down * 1.3f * k * k - toFace.normalized * 0.8f * k;
+                cam.SetPositionAndRotation(pos, face * Quaternion.Euler(-35f * k, 0, 70f * k) * jitter);
+                Camera.fieldOfView = Mathf.Lerp(baseFov - 30f, baseFov + 15f, k);
+                _g.Blackout = k * k;
+                return true;
+            }
+            if (t < 3f)
+            {
+                if (!_sceneWhisper)
+                {
+                    _sceneWhisper = true;
+                    _g.Audio?.Play2D("whisper", 0.9f, 0.8f);
+                }
+                _g.Blackout = 1f;
+                return true;
+            }
+            if (t < SceneLength)
+            {
+                // wake up wherever it left us
+                _g.Blackout = 1f - (t - 3f) / (SceneLength - 3f);
+                return false;
+            }
+            _scene = 0f;
+            _g.Blackout = 0f;
+            Camera.fieldOfView = baseFov;
+            return false;
+        }
+
         // ------------------------------------------------------------------ server sync
         public void Correct(CorrectMsg c)
         {
@@ -147,7 +237,7 @@ namespace Nachtwache.Game.Player
             if (_g == null) return;
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             var me = _g.Me;
-            bool canAct = !InputBlocked && !_g.Ended;
+            bool canAct = !InputBlocked && !_g.Ended && !InCatchScene;
             if (canAct) Look(dt, me);
 
             bool alive = me.State == LifeState.Alive;
@@ -251,6 +341,7 @@ namespace Nachtwache.Game.Player
         // ------------------------------------------------------------------ camera
         private void UpdateCamera(float dt)
         {
+            if (UpdateCatchScene(dt)) return;
             var me = _g.Me;
             var t = Camera.transform;
             _shake = Mathf.Max(0, _shake - dt * 1.5f);
