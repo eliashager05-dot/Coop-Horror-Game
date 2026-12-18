@@ -211,31 +211,64 @@ namespace Nachtwache.EditorTools
                 PlacePlayer(s, g, 1, 21.5f, 28.6f, North);
                 SpawnMate(g, 1, new Vector3(19.4f, 0, 25.6f), new Vector3(1.5f, 0, 0), East, -0.25f, PlayerFlags.Light | PlayerFlags.Moving);
             }),
+            new Shot("13_mitspieler_gruppe", 2.0, (s, g) =>
+            {
+                PlacePlayer(s, g, 1, 21.5f, 28.6f, North);
+                g.Local.FlashlightOn = true;
+                SpawnMate(g, 1, 1, new Vector3(20.55f, 0, 26.3f), Vector3.zero, South + 0.35f, -0.45f, PlayerFlags.Light, true);
+                SpawnMate(g, 1, 2, new Vector3(21.5f, 0, 25.9f), Vector3.zero, South, -0.5f, PlayerFlags.Light, false);
+                SpawnMate(g, 1, 3, new Vector3(22.45f, 0, 26.3f), Vector3.zero, South - 0.35f, -0.45f, PlayerFlags.Light, false);
+            }),
+            new Shot("14_mitspieler_gesicht", 2.0, (s, g) =>
+            {
+                PlacePlayer(s, g, 1, 21.5f, 28.6f, North);
+                SpawnMate(g, 1, 2, new Vector3(21.5f, 0, 27.55f), Vector3.zero, South, -0.12f, PlayerFlags.None, true);
+            }),
         };
 
-        // ---- stand-in teammate
-        private static AvatarView _mate;
-        private static Vector3 _mateFrom, _mateVel;
-        private static float _mateYaw, _matePitch, _mateT0;
-
-        private static void SpawnMate(ClientGame g, int storey, Vector3 from, Vector3 vel, float yaw, float pitch, PlayerFlags flags)
+        // ---- stand-in teammates
+        private sealed class Mate
         {
-            if (_mate != null) UnityEngine.Object.Destroy(_mate.gameObject);
-            _mate = AvatarView.Create(99, "Mitspieler", new Color(0.62f, 0.28f, 0.22f), g.transform);
-            _mateFrom = new Vector3(from.x, GameConst.FloorY(storey), from.z);
-            _mateVel = vel;
-            _mateYaw = yaw;
-            _matePitch = pitch;
-            _mateT0 = Time.time;
-            _mate.Flags = flags;
+            public AvatarView View;
+            public Vector3 From, Vel;
+            public float Yaw, Pitch, T0;
         }
+
+        private static readonly List<Mate> Mates = new List<Mate>();
+        private static readonly Color[] MateColours = { new Color(0.62f, 0.28f, 0.22f), new Color(0.26f, 0.4f, 0.62f), new Color(0.36f, 0.5f, 0.3f), new Color(0.62f, 0.55f, 0.3f) };
+
+        private static void SpawnMate(ClientGame g, int storey, int id, Vector3 from, Vector3 vel, float yaw, float pitch, PlayerFlags flags, bool clear)
+        {
+            if (clear)
+            {
+                foreach (var old in Mates) UnityEngine.Object.Destroy(old.View.gameObject);
+                Mates.Clear();
+            }
+            var m = new Mate
+            {
+                View = AvatarView.Create(id, "Mitspieler" + id, MateColours[id % MateColours.Length], g.transform),
+                From = new Vector3(from.x, GameConst.FloorY(storey), from.z),
+                Vel = vel,
+                Yaw = yaw,
+                Pitch = pitch,
+                T0 = Time.time,
+            };
+            m.View.Flags = flags;
+            Mates.Add(m);
+        }
+
+        private static void SpawnMate(ClientGame g, int storey, Vector3 from, Vector3 vel, float yaw, float pitch, PlayerFlags flags) =>
+            SpawnMate(g, storey, 0, from, vel, yaw, pitch, flags, true);
 
         private static void DriveMate()
         {
-            if (_mate == null) return;
             float t = Time.time;
-            _mate.Buffer.Add(t, _mateFrom + _mateVel * (t - _mateT0), _mateYaw, _matePitch);
-            _mate.Render(t, Time.deltaTime);
+            foreach (var m in Mates)
+            {
+                if (m.View == null) continue;
+                m.View.Buffer.Add(t, m.From + m.Vel * (t - m.T0), m.Yaw, m.Pitch);
+                m.View.Render(t, Time.deltaTime);
+            }
         }
 
         private static void HideEnemy(GameSession session)
