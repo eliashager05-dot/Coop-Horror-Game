@@ -80,6 +80,9 @@ namespace Nachtwache.Game.Player
             Camera.backgroundColor = new Color(0.005f, 0.006f, 0.009f);
             Camera.fieldOfView = g.Settings.Fov;
             Camera.renderingPath = RenderingPath.Forward;
+            // keep colours above white (lamp bulbs, flames) for the bloom in ScreenFx
+            Camera.allowHDR = true;
+            Camera.allowMSAA = true;
             camGo.AddComponent<AudioListener>();
             Fx = camGo.AddComponent<ScreenFx>();
             Fx.enabled = Fx.enabled && g.Settings.ScreenEffects;

@@ -463,13 +463,13 @@ namespace Nachtwache.Game
             if (_voice.IsAvailable && _settings.VoiceEnabled)
                 UiKit.Bar(new Rect(x + w * 0.72f, y + 9 * s, w * 0.28f, 8 * s), _voice.InputLevel, _voice.Transmitting ? UiKit.Accent : UiKit.Muted, new Color(0, 0, 0, 0.6f));
             y += 30 * s;
-            _settings.ScreenEffects = GUI.Toggle(new Rect(x, y, w * 0.6f, 30 * s), _settings.ScreenEffects, "  Bildeffekte (Filmkorn, Vignette)", UiKit.Label);
+            _settings.ScreenEffects = GUI.Toggle(new Rect(x, y, w * 0.6f, 30 * s), _settings.ScreenEffects, "  Bildeffekte (Leuchten, Filmkorn, Vignette)", UiKit.Label);
             bool tut = GUI.Toggle(new Rect(x + w * 0.6f, y, w * 0.4f, 30 * s), _settings.Tutorial, "  Einsteiger-Tipps", UiKit.Label);
             if (tut && !_settings.Tutorial) _settings.TutorialBasicsDone = false; // switched back on: show the basics again
             _settings.Tutorial = tut;
             if (_game != null && _game.Local != null && _game.Local.Fx != null) _game.Local.Fx.enabled = _settings.ScreenEffects;
             y += 44 * s;
-            GUI.Label(new Rect(x, y, w, 28 * s), "Schatten", UiKit.Small);
+            GUI.Label(new Rect(x, y, w, 28 * s), "Grafik (Schatten, Kantenglättung)", UiKit.Small);
             y += 28 * s;
             string[] q = { "Aus", "Niedrig", "Hoch" };
             for (int i = 0; i < 3; i++)

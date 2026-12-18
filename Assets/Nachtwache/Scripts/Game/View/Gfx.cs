@@ -15,6 +15,21 @@ namespace Nachtwache.Game.View
         private static bool _urp;
         private static readonly Dictionary<string, Material> Cache = new Dictionary<string, Material>();
         private static readonly Dictionary<string, Texture2D> TexCache = new Dictionary<string, Texture2D>();
+        private static readonly Dictionary<Texture2D, Texture2D> NormalCache = new Dictionary<Texture2D, Texture2D>();
+
+        /// <summary>
+        /// How strongly each surface texture is turned into relief (normal map). The brightness of
+        /// the texture is read as height: dark mortar, grout, plank gaps and cracks become grooves,
+        /// so the flashlight rakes across real-looking bumps instead of flat paint.
+        /// Textures not listed here get no normal map.
+        /// </summary>
+        private static readonly Dictionary<string, float> Relief = new Dictionary<string, float>
+        {
+            { "floorboards", 2.2f }, { "wallpaper", 0.7f }, { "stone", 3.2f }, { "roughstone", 3.5f },
+            { "tiles", 1.6f }, { "plaster", 1.8f }, { "wood", 1.2f }, { "flesh", 1.4f },
+            { "workwear", 1.3f }, { "skin", 0.5f }, { "hair", 1.2f }, { "fabric", 1.1f },
+            { "metal", 1.5f }, { "paper", 0.5f },
+        };
 
         public static bool IsUrp { get { EnsureShader(); return _urp; } }
 
@@ -41,6 +56,14 @@ namespace Nachtwache.Game.View
             {
                 m.mainTexture = tex;
                 m.mainTextureScale = new Vector2(tiling, tiling);
+                if (NormalCache.TryGetValue(tex, out var normal) && m.HasProperty("_BumpMap"))
+                {
+                    // Built-in Standard and URP/Lit share these names; the base texture's tiling
+                    // is used for the normal map as well.
+                    m.SetTexture("_BumpMap", normal);
+                    if (m.HasProperty("_BumpScale")) m.SetFloat("_BumpScale", 1f);
+                    m.EnableKeyword("_NORMALMAP");
+                }
             }
             SetSmooth(m, smoothness);
             m.enableInstancing = true;
@@ -184,6 +207,45 @@ namespace Nachtwache.Game.View
             t.SetPixels32(px);
             t.Apply(true, true);
             TexCache[name] = t;
+            if (Relief.TryGetValue(name, out float relief)) NormalCache[t] = MakeNormalMap(name + "_n", px, size, relief);
+            return t;
+        }
+
+        /// <summary>
+        /// Tangent-space normal map from the brightness of a tileable texture (Sobel filter,
+        /// wrapping at the edges so the result tiles too). Packed so that both Unity decoders work:
+        /// RGB = xyz for platforms without DXT5nm, and A = 1 so the "x in alpha" path reads x from R.
+        /// </summary>
+        private static Texture2D MakeNormalMap(string name, Color32[] src, int size, float strength)
+        {
+            var h = new float[size * size];
+            for (int i = 0; i < h.Length; i++)
+                h[i] = (src[i].r * 0.299f + src[i].g * 0.587f + src[i].b * 0.114f) / 255f;
+            float H(int x, int y) => h[((y + size) % size) * size + ((x + size) % size)];
+
+            var px = new Color32[size * size];
+            // the filters below are written for 256 px textures; keep the relief similar on 128 px ones
+            float k = strength * (size / 256f) * 2f;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (H(x + 1, y - 1) + 2f * H(x + 1, y) + H(x + 1, y + 1))
+                             - (H(x - 1, y - 1) + 2f * H(x - 1, y) + H(x - 1, y + 1));
+                    float dy = (H(x - 1, y + 1) + 2f * H(x, y + 1) + H(x + 1, y + 1))
+                             - (H(x - 1, y - 1) + 2f * H(x, y - 1) + H(x + 1, y - 1));
+                    var n = new Vector3(-dx * k, -dy * k, 1f).normalized;
+                    px[y * size + x] = new Color32(
+                        (byte)Mathf.RoundToInt((n.x * 0.5f + 0.5f) * 255f),
+                        (byte)Mathf.RoundToInt((n.y * 0.5f + 0.5f) * 255f),
+                        (byte)Mathf.RoundToInt((n.z * 0.5f + 0.5f) * 255f),
+                        255);
+                }
+            var t = new Texture2D(size, size, TextureFormat.RGBA32, true, true)
+            {
+                name = name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4,
+            };
+            t.SetPixels32(px);
+            t.Apply(true, true);
             return t;
         }
 

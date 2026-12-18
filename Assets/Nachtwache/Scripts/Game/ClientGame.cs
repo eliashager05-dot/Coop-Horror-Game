@@ -140,9 +140,13 @@ namespace Nachtwache.Game
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = new Color(0.008f, 0.009f, 0.012f);
             RenderSettings.fogDensity = 0.085f;
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            // a faint cold light from above and almost none from below, so shapes still read in
+            // the dark (a flat ambient makes every surface the same grey)
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             float b = Mathf.Clamp(Settings.Brightness, 0.5f, 2f);
-            RenderSettings.ambientLight = new Color(0.022f, 0.022f, 0.03f) * b;
+            RenderSettings.ambientSkyColor = new Color(0.027f, 0.028f, 0.038f) * b;
+            RenderSettings.ambientEquatorColor = new Color(0.022f, 0.022f, 0.029f) * b;
+            RenderSettings.ambientGroundColor = new Color(0.012f, 0.011f, 0.012f) * b;
             RenderSettings.skybox = null;
             RenderSettings.reflectionIntensity = 0.15f;
             QualitySettings.pixelLightCount = 8;
