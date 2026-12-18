@@ -191,7 +191,7 @@ namespace Nachtwache.Game.View
             var torchMat = Gfx.Lit("torch", new Color(0.15f, 0.15f, 0.15f), Gfx.Metal(), 1f, 0.6f);
             Shapes.Part(_torch, Shapes.CylinderMesh, torchMat, new Vector3(0, 0, 0.02f), new Vector3(0.035f, 0.07f, 0.035f), new Vector3(90, 0, 0), "torchbody");
             Shapes.Part(_torch, Shapes.CylinderMesh, torchMat, new Vector3(0, 0, 0.1f), new Vector3(0.05f, 0.025f, 0.05f), new Vector3(90, 0, 0), "torchhead");
-            var lens = Gfx.Glow("torch_lens", new Color(0.9f, 0.88f, 0.8f), new Color(1.6f, 1.5f, 1.25f));
+            var lens = Gfx.Glow("torch_lens", new Color(0.9f, 0.88f, 0.8f), new Color(2.4f, 2.25f, 1.9f));
             Shapes.Part(_torch, Shapes.CylinderMesh, lens, new Vector3(0, 0, 0.126f), new Vector3(0.042f, 0.003f, 0.042f), new Vector3(90, 0, 0), "lens", false);
             var lg = new GameObject("beam");
             lg.transform.SetParent(_torch, false);

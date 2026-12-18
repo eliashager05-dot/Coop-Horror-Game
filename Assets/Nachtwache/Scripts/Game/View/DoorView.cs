@@ -97,7 +97,7 @@ namespace Nachtwache.Game.View
                     // glowing seal while the curse holds
                     _seal = new GameObject("seal");
                     _seal.transform.SetParent(transform, false);
-                    var sealMat = Gfx.Glow("seal", new Color(0.1f, 0f, 0f), new Color(0.9f, 0.08f, 0.05f) * 1.5f);
+                    var sealMat = Gfx.Glow("seal", new Color(0.1f, 0f, 0f), new Color(0.9f, 0.08f, 0.05f) * 2.4f);
                     Shapes.Box(_seal.transform, sealMat, new Vector3(-side * 0.5f, 1.2f, -0.1f), new Vector3(0.05f, 0.5f, 0.02f), new Vector3(0, 0, 35));
                     Shapes.Box(_seal.transform, sealMat, new Vector3(-side * 0.5f, 1.2f, -0.1f), new Vector3(0.05f, 0.5f, 0.02f), new Vector3(0, 0, -35));
                     break;

@@ -76,6 +76,13 @@ namespace Nachtwache.Game.UI
             QualitySettings.shadows = ShadowQuality == 0 ? UnityEngine.ShadowQuality.Disable : UnityEngine.ShadowQuality.All;
             QualitySettings.shadowResolution = ShadowQuality >= 2 ? ShadowResolution.High : ShadowResolution.Low;
             QualitySettings.shadowDistance = 30f;
+            // the quality slider also smooths jagged edges (MSAA) and keeps floors sharp at
+            // grazing angles (anisotropic filtering)
+            // (only on change: Apply runs every frame while the settings menu is open)
+            int msaa = ShadowQuality >= 2 ? 4 : ShadowQuality == 1 ? 2 : 0;
+            if (QualitySettings.antiAliasing != msaa) QualitySettings.antiAliasing = msaa;
+            var aniso = ShadowQuality == 0 ? AnisotropicFiltering.Enable : AnisotropicFiltering.ForceEnable;
+            if (QualitySettings.anisotropicFiltering != aniso) QualitySettings.anisotropicFiltering = aniso;
         }
     }
 }
