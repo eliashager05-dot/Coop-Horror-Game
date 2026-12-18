@@ -120,6 +120,7 @@ Shader "Hidden/Nachtwache/ScreenFx"
                 c.r = tex2D(_MainTex, uv - d * ca).r;
                 c.g = tex2D(_MainTex, uv).g;
                 c.b = tex2D(_MainTex, uv + d * ca).b;
+                if (any(isnan(c)) || any(isinf(c))) c = 0; // never let an invalid pixel through
 
                 // bloom (our own render texture: flip it when the camera image is upside down,
                 // which happens on Direct3D with anti-aliasing)
