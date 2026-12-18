@@ -37,6 +37,10 @@ Shader "Hidden/Nachtwache/ScreenFx"
         half wc = 1.0 / (1.0 + max(c.r, max(c.g, c.b)));
         half wd = 1.0 / (1.0 + max(d.r, max(d.g, d.b)));
         half3 col = (a * wa + b * wb + c * wc + d * wd) / max(wa + wb + wc + wd, 1e-4);
+        // a single invalid pixel (NaN/Inf, e.g. from a broken tangent) would otherwise be
+        // spread by the blur into a large bright or black blob
+        if (any(isnan(col)) || any(isinf(col))) col = 0;
+        col = min(col, 32.0);
 
         half br = max(col.r, max(col.g, col.b));
         half soft = clamp(br - _Threshold + _Knee, 0.0, 2.0 * _Knee);

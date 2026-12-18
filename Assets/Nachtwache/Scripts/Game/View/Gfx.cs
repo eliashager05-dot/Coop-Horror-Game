@@ -28,7 +28,7 @@ namespace Nachtwache.Game.View
             // fine, high-contrast patterns (cracks, twill, damask, stains) are kept low: as bumps they
             // turn into hard embossed outlines or moire stripes under the flashlight
             { "floorboards", 4f }, { "wallpaper", 0.3f }, { "stone", 6f }, { "roughstone", 4.5f },
-            { "tiles", 3f }, { "plaster", 0.6f }, { "wood", 1.8f }, { "flesh", 1.0f },
+            { "tiles", 1.4f }, { "plaster", 0.6f }, { "wood", 1.8f }, { "flesh", 1.0f },
             { "workwear", 0.35f }, { "skin", 0.4f }, { "hair", 0.8f }, { "fabric", 0.5f },
             { "metal", 1.5f }, { "paper", 0.3f },
         };

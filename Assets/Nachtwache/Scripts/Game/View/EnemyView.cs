@@ -516,7 +516,10 @@ namespace Nachtwache.Game.View
             var axis = (centers[ring] - centers[neighbour]).normalized;
             int pole = v.Count;
             v.Add(centers[ring] + axis * radii[ring] * 0.6f);
-            uv.Add(new Vector2(0.5f, ring == 0 ? 0f : 2.5f));
+            // the pole sits a little beyond the ring in UV: with the same v as the ring every cap
+            // triangle is flat in UV space, its tangent is undefined, and with the skin's normal map
+            // that gave invalid pixels that the bloom blew up into bright blobs at the knees
+            uv.Add(new Vector2(0.5f, ring == 0 ? -0.15f : 2.65f));
             for (int j = 0; j < segs; j++)
                 Tri(v, tris, pole, ring * segs + j, ring * segs + (j + 1) % segs, axis);
         }
