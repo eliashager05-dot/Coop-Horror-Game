@@ -127,6 +127,7 @@ namespace Nachtwache.Tests
             var a = h.P(0);
             var b = h.P(1);
             s.Enemy.Frozen = true;
+            s.Stalker.Frozen = true;
             h.Run(1);
 
             h.Pickup(a, Items.KeyLibrary);
@@ -215,6 +216,7 @@ namespace Nachtwache.Tests
             var a = h.P(0);
             var b = h.P(1);
             h.S.Enemy.Frozen = true;
+            h.S.Stalker.Frozen = true;
             h.Run(1);
             h.S.CapturePlayer(a, "grabbed");
             Assert.AreEqual(LifeState.Captured, a.State);
@@ -295,6 +297,7 @@ namespace Nachtwache.Tests
             var h = new TestHarness(4, 3);
             h.Run(300);
             Assert.IsTrue(float.IsFinite(h.S.Enemy.X) && float.IsFinite(h.S.Enemy.Z));
+            Assert.IsTrue(float.IsFinite(h.S.Stalker.X) && float.IsFinite(h.S.Stalker.Z));
             Assert.Greater(h.S.TickCount, 5000);
         }
 

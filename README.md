@@ -72,6 +72,15 @@ Klänge und die Musik werden **zur Laufzeit prozedural erzeugt**.
   Taschenlampen im Gesicht, geöffnete Türen und Spielerpositionen; durchsucht Schränke; wird mit
   dem Spielfortschritt aggressiver. Ein *Director* steuert Spannung, Beobachtungs-Momente und
   zufällige Ereignisse (Flüstern, Klopfen, Spieluhr, ausfallendes Licht, zuschlagende Türen …).
+- **Die Puppe** (zweiter Gegner): eine lebensgroße Porzellanpuppe aus dem Kinderzimmer. Sie erwacht mit dem
+  ersten Siegelfragment und bewegt sich **nur, solange niemand hinsieht** – dann aber schnell. Gegenmittel:
+  im Blick behalten, sich gegenseitig decken, Türen schließen (sie kann keine öffnen), ihr lange ins Gesicht
+  leuchten oder Salz streuen. Jedes Mal, wenn man wieder hinsieht, steht sie ein wenig anders da.
+- **Gefangennahme-Szene:** Wird man gepackt, reißt es den Blick zum Gesicht des Angreifers, man wird zu ihm
+  gezogen, zu Boden gerissen, alles wird schwarz – und man erwacht dort, wo man hingeschleppt wurde.
+- **Kurzes Tutorial:** In der ersten Minute erklären Tipps Schritt für Schritt Bewegung, Taschenlampe, Lärm,
+  Interaktion, Ziel und Sprachchat; danach erscheinen einmalige Hinweise, wenn etwas Neues passiert (erster
+  Blick auf den Hohlen oder die Puppe, gefangen, Batterie schwach, Ritual). Abschaltbar: *Einsteiger-Tipps*.
 - **Sprachchat in der Nähe:** [V] halten (oder Sprachaktivierung in den Einstellungen). Mitspieler hört man
   nur in Reichweite, gedämpft durch Wände und Stockwerke – und der Hohle hört mit. Verlorene und Entkommene
   hören alle, können aber nur untereinander sprechen.
@@ -116,9 +125,9 @@ docs/                Architektur und Spieldesign
   `.\Tools\Unity\run-unity.ps1 compile`, `… tests`, `… screenshots` oder `… build`. `tests` schreibt
   `Logs/editmode-results.xml`; `screenshots` startet eine Solo-Partie und legt Bilder von
   Eingangshalle, Keller und Gegner in `Screenshots/` ab (auch im Menü *Nachtwache → Screenshots aufnehmen*).
-- **Ohne Unity** (z. B. CI): `dotnet test Tools/CoreTests` – 35 Tests, u. a. ein kompletter
+- **Ohne Unity** (z. B. CI): `dotnet test Tools/CoreTests` – 42 Tests, u. a. ein kompletter
   automatisierter Spieldurchlauf bis zum Sieg, Gefangennahme/Befreiung, KI-Verhalten,
-  Lobby/Beitritt/Host-Wechsel, Wiederverbinden, Sprach-Codec/-Weiterleitung und Schutz gegen fehlerhafte Pakete.
+  Lobby/Beitritt/Host-Wechsel, Wiederverbinden, Puppen-Verhalten, Sprach-Codec/-Weiterleitung und Schutz gegen fehlerhafte Pakete.
 
 ---
 
@@ -134,6 +143,6 @@ docs/                Architektur und Spieldesign
 | Sprachchat | Nähe-Sprachchat über die eigene Verbindung (16 kHz, IMA-ADPCM, ~64 kbit/s pro Sprecher, über den Host weitergeleitet). Noch nicht von Hand mit echten Mikrofonen getestet; Lautstärke ggf. nachjustieren. |
 | Grafik | prozedural aus Grundkörpern – stimmungsvoll, aber keine Künstler-Assets/Animationen |
 | Builds | Windows-64-Bit-Build per Menü oder `run-unity.ps1 build`; startet bis ins Hauptmenü ohne Fehler. Partie und Mehrspieler im Build noch nicht von Hand getestet |
-| Inhalte | eine Karte, ein Gegnertyp |
+| Inhalte | eine Karte, zwei Gegner (der Hohle, die Puppe) |
 
 Details: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md) · [docs/GAMEDESIGN.md](docs/GAMEDESIGN.md)

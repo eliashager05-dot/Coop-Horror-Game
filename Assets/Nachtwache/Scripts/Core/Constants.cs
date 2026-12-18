@@ -9,7 +9,7 @@ namespace Nachtwache.Core
     /// </summary>
     public static class GameConst
     {
-        public const int ProtocolVersion = 2;
+        public const int ProtocolVersion = 3;
 
         public const int TickRate = 20;
         public const float TickDt = 1f / TickRate;
@@ -106,6 +106,33 @@ namespace Nachtwache.Core
         public const float RetreatMinTime = 14f;
         public const float RetreatMaxTime = 24f;
         public const float GraceTime = 40f;
+    }
+
+    /// <summary>Tuning of "Die Puppe" (<see cref="Sim.Stalker"/>).</summary>
+    public static class StalkerConst
+    {
+        /// <summary>Metres per second while nobody watches (×difficulty, faster during ritual/escape).</summary>
+        public const float Speed = 3.0f;
+        public const float GrabRange = 0.85f;
+        /// <summary>cos of half the field of view in which a player "sees" it (45°).</summary>
+        public const float ViewDot = 0.707f;
+        /// <summary>cos of half the flashlight beam (≈25°).</summary>
+        public const float BeamDot = 0.9f;
+        public const float SeeInBeam = 16f;
+        public const float SeeLitRoom = 13f;
+        public const float SeeDark = 5.5f;
+        /// <summary>Seconds of flashlight on its face until it withdraws.</summary>
+        public const float StareToBanish = 4f;
+        public const float BanishRange = 12f;
+        public const float BanishMin = 30f, BanishMax = 50f;
+        public const float AfterCaptureMin = 45f, AfterCaptureMax = 70f;
+        public const float SaltBanish = 60f;
+        public const float StuckRelocate = 12f;
+        public const float MaxActiveTime = 100f;
+        public const float SpawnMinDistance = 13f;
+        public const float SpawnMaxDistance = 34f;
+        public const float FirstDelay = 20f;
+        public const float WakeAnywayAfter = 420f;
     }
 
     public enum Difficulty : byte { Leicht = 0, Normal = 1, Albtraum = 2 }

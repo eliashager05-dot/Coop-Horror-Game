@@ -20,6 +20,10 @@ namespace Nachtwache.Game.UI
         public bool VoiceOpenMic;
         public float VoiceVolume = 1f;
         public bool ScreenEffects = true; // grain, vignette, grading
+        /// <summary>Beginner tips (first-minute tutorial + one-time hints).</summary>
+        public bool Tutorial = true;
+        /// <summary>The basic steps were completed once; afterwards only situational hints appear.</summary>
+        public bool TutorialBasicsDone;
 
         public static Settings Load()
         {
@@ -39,6 +43,8 @@ namespace Nachtwache.Game.UI
                 VoiceOpenMic = PlayerPrefs.GetInt("nw.openmic", 0) == 1,
                 VoiceVolume = PlayerPrefs.GetFloat("nw.voicevol", 1f),
                 ScreenEffects = PlayerPrefs.GetInt("nw.fx", 1) == 1,
+                Tutorial = PlayerPrefs.GetInt("nw.tut", 1) == 1,
+                TutorialBasicsDone = PlayerPrefs.GetInt("nw.tutdone", 0) == 1,
             };
             return s;
         }
@@ -59,6 +65,8 @@ namespace Nachtwache.Game.UI
             PlayerPrefs.SetInt("nw.openmic", VoiceOpenMic ? 1 : 0);
             PlayerPrefs.SetFloat("nw.voicevol", VoiceVolume);
             PlayerPrefs.SetInt("nw.fx", ScreenEffects ? 1 : 0);
+            PlayerPrefs.SetInt("nw.tut", Tutorial ? 1 : 0);
+            PlayerPrefs.SetInt("nw.tutdone", TutorialBasicsDone ? 1 : 0);
             PlayerPrefs.Save();
         }
 

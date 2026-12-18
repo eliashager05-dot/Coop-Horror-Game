@@ -39,6 +39,7 @@ namespace Nachtwache.Game
         public readonly List<NoteView> NoteViews = new List<NoteView>();
         public readonly Dictionary<int, AvatarView> Avatars = new Dictionary<int, AvatarView>();
         public EnemyView Enemy;
+        public StalkerView Doll;
         public LocalPlayer Local;
         public AudioDirector Audio;
 
@@ -51,6 +52,8 @@ namespace Nachtwache.Game
         public readonly List<Toast> Toasts = new List<Toast>();
         public string DeathReason;
         public float RedFlash, WhiteFlash;
+        /// <summary>0..1 full-screen black (catch scene).</summary>
+        public float Blackout;
 
         // UI modal state (owned by the HUD)
         public bool SymbolLockOpen;
@@ -64,6 +67,10 @@ namespace Nachtwache.Game
         private AudioSource _enemyBreath;
         private float _enemyStepAcc;
         private Vector3 _lastEnemyPos;
+        private Vector3 _lastDollPos;
+        private float _dollStepAcc;
+        private float _dollLastSeen = -99f;
+        private bool _sawDoll;
         private readonly Dictionary<int, float> _avatarStepAcc = new Dictionary<int, float>();
         private readonly Dictionary<int, Vector3> _avatarLastPos = new Dictionary<int, Vector3>();
         private AudioSource _chant;
@@ -100,6 +107,7 @@ namespace Nachtwache.Game
             ApplyObjects(start.Objects, true);
 
             Enemy = EnemyView.Create(transform);
+            Doll = StalkerView.Create(transform);
             foreach (var p in start.Players)
             {
                 if (p.Id == You) continue;
@@ -205,6 +213,7 @@ namespace Nachtwache.Game
                 av.Buffer.Add(s.Time, new Vector3(ps.X, ps.Y, ps.Z), ps.Yaw, ps.Pitch);
             }
             Enemy.SetFromSnapshot(s.Enemy, s.Time);
+            Doll.SetFromSnapshot(s.Stalker, s.Time);
         }
 
         private void OnPatch(PatchMsg p)
@@ -328,17 +337,36 @@ namespace Nachtwache.Game
                     if (Me.Hidden == e.Ref) { Local.Shake(0.4f); Audio.Play2D("heartbeat", 0.8f, 1.4f); }
                     break;
                 case EventKind.Capture:
+                {
+                    bool byDoll = e.Ref == "stalker";
                     if (e.Target == You)
                     {
-                        Audio.Play2D("capture", 1f);
+                        Audio.Play2D("catch_hit", 1f);
+                        Audio.Play2D("capture", 0.7f);
+                        if (byDoll) Audio.Play2D("doll_crack", 0.8f, 0.7f);
                         RedFlash = 1f;
-                        Local.Shake(1f);
+                        Vector3 face;
+                        if (byDoll)
+                        {
+                            Doll.LingerUntil = Time.time + 1.4f;
+                            face = Doll.Shown ? Doll.FacePosition : pos + Vector3.up * 1.5f + Local.Camera.transform.forward * 0.7f;
+                        }
+                        else face = Enemy.VisibleAlpha > 0.1f ? Enemy.Position + Vector3.up * 2.05f : pos + Vector3.up * 1.9f + Local.Camera.transform.forward * 0.8f;
+                        Local.PlayCatchScene(face);
                     }
                     else
                     {
                         Audio.PlayAt("capture", pos + Vector3.up, 0.9f, 1f, 35f);
-                        AddToast($"{NameOf(e.Target)} wurde vom Hohlen verschleppt! Findet und befreit {NameOf(e.Target)}!", ToastStyle.Danger);
+                        AddToast($"{NameOf(e.Target)} wurde {(byDoll ? "von der Puppe" : "vom Hohlen")} verschleppt! Findet und befreit {NameOf(e.Target)}!", ToastStyle.Danger);
                     }
+                    break;
+                }
+                case EventKind.StalkerAppear:
+                    Audio.PlayAt("doll_crack", pos, 0.6f, Random.Range(0.9f, 1.1f), 22f);
+                    break;
+                case EventKind.StalkerVanish:
+                    Audio.PlayAt("doll_crack", pos, 1f, 0.8f, 25f);
+                    if (e.Ref == "light" && DistToMe(pos) < 16f) AddToast("Die Puppe weicht vor dem Licht zurück …", ToastStyle.Info);
                     break;
                 case EventKind.Freed:
                     Audio.PlayAt("pickup", pos + Vector3.up, 0.9f, 0.7f, 20f);
@@ -459,11 +487,26 @@ namespace Nachtwache.Game
             float rt = RenderTime;
             foreach (var av in Avatars.Values) av.Render(rt, dt);
             Enemy.Render(rt, dt);
+            Doll.HeldByView = LocalSeesDoll();
+            Doll.Render(rt);
             UpdateLamps(dt);
             UpdateAudio(dt);
             for (int i = Toasts.Count - 1; i >= 0; i--) if (Time.time > Toasts[i].Until) Toasts.RemoveAt(i);
             RedFlash = Mathf.Max(0, RedFlash - dt * 0.8f);
             WhiteFlash = Mathf.Max(0, WhiteFlash - dt * 0.8f);
+        }
+
+        /// <summary>Is the doll on our screen, in line of sight? Then the view keeps it perfectly still.</summary>
+        private bool LocalSeesDoll()
+        {
+            if (Local == null || Me.State != LifeState.Alive || Me.Hidden != null || !Doll.Shown) return false;
+            var cam = Local.Camera;
+            var target = Doll.Position + Vector3.up * 1.2f;
+            var vp = cam.WorldToViewportPoint(target);
+            if (vp.z <= 0f || vp.z > 22f || vp.x < -0.08f || vp.x > 1.08f || vp.y < -0.4f || vp.y > 1.4f) return false;
+            var cp = cam.transform.position;
+            if (Mathf.Abs(Doll.Position.y - (cp.y - 1.6f)) > 2f) return false;
+            return Map.LineOfSight(GameConst.StoreyFromY(cp.y - 1.2f), cp.x, cp.z, target.x, target.z);
         }
 
         private int CamStorey => GameConst.StoreyFromY(Local.Camera.transform.position.y - 1.2f);
@@ -505,10 +548,36 @@ namespace Nachtwache.Game
             float hunt = hunting ? (near > 0 ? 1f : 0.45f) : 0f;
             if (LastSnap != null && Objects.RitualDone) tension = Mathf.Max(tension, 0.6f);
             float heart = alive ? Mathf.Clamp01(near * 1.3f + (Me.Hidden != null && near > 0 ? 0.4f : 0f)) : 0f;
+            // the doll: close and in view is the worst place to be
+            float dollNear = Doll.Shown ? Mathf.Clamp01(1f - Vector3.Distance(cam, Doll.Position) / 9f) : 0f;
+            heart = Mathf.Max(heart, alive ? dollNear * (Doll.HeldByView ? 1f : 0.6f) : 0f);
+            if (Local.InCatchScene) heart = 1f;
             float chant = Objects.RitualActive && !Objects.RitualDone ? 1f : 0f;
             if (Ended) { tension = hunt = heart = chant = 0f; }
             Audio.SetMood(tension, hunt, heart, 0f);
-            if (Local.Fx != null) Local.Fx.Fear = alive && !Ended ? Mathf.Max(near, hunt * 0.75f, st == EnemyState.Observe ? near * 0.8f : 0f) : 0f;
+            if (Local.Fx != null) Local.Fx.Fear = Local.InCatchScene ? 1f : alive && !Ended ? Mathf.Max(near, hunt * 0.75f, st == EnemyState.Observe ? near * 0.8f : 0f, dollNear * 0.8f) : 0f;
+
+            // the doll scraping over the floor when it moved; a jolt when you turn and it is right there
+            var dp = Doll.Position;
+            float dMoved = (dp - _lastDollPos).magnitude;
+            _lastDollPos = dp;
+            if (Doll.Shown && dMoved < 2f)
+            {
+                _dollStepAcc += dMoved;
+                if (_dollStepAcc > 0.9f)
+                {
+                    _dollStepAcc = 0;
+                    Audio.PlayAt("doll_scrape", dp, 0.85f, Random.Range(0.85f, 1.1f), 14f);
+                }
+            }
+            bool seesDoll = Doll.HeldByView;
+            if (seesDoll && !_sawDoll && Time.time - _dollLastSeen > 6f && Vector3.Distance(cam, dp) < 7f)
+            {
+                Audio.Play2D("stinger", 0.45f, 1.15f);
+                Local.Shake(0.3f);
+            }
+            if (seesDoll) _dollLastSeen = Time.time;
+            _sawDoll = seesDoll;
             if (_chant != null) _chant.volume = Mathf.MoveTowards(_chant.volume, chant * Settings.MusicVolume, dt * 0.5f);
 
             // enemy loops / steps
