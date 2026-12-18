@@ -109,9 +109,9 @@ namespace Nachtwache.Game.View
             int w = src.width / 2, h = src.height / 2;
             if (w < 16 || h < 16) return null;
             var fmt = src.format;
-            // high enough that pale skin or white cloth right in front of the flashlight does not
-            // glow; lamps and other emissive parts are made bright enough to pass it
-            _mat.SetFloat(ThresholdId, 1.6f);
+            // high enough that the flashlight's shiny highlights on skin or cloth right in front of
+            // the player do not glow; lamps and other emissive parts are made bright enough to pass it
+            _mat.SetFloat(ThresholdId, 2.0f);
             _mat.SetFloat(KneeId, 0.4f);
 
             for (int i = 0; i < MaxBloomLevels && w >= 8 && h >= 8; i++)

@@ -53,7 +53,7 @@ namespace Nachtwache.Game.View
         // ------------------------------------------------------------------ model
         private void Build()
         {
-            var skin = Gfx.Lit("hollow_skin", new Color(0.72f, 0.7f, 0.66f), Gfx.Flesh(), 1.2f, 0.36f);
+            var skin = Gfx.Lit("hollow_skin", new Color(0.72f, 0.7f, 0.66f), Gfx.Flesh(), 1.2f, 0.24f);
             var dark = Gfx.Lit("hollow_void", Color.black, null, 1f, 0f);
             var tar = Gfx.Lit("hollow_tar", new Color(0.025f, 0.015f, 0.015f), null, 1f, 0.85f);
             var teeth = Gfx.Lit("hollow_teeth", new Color(0.7f, 0.64f, 0.48f), null, 1f, 0.55f);
