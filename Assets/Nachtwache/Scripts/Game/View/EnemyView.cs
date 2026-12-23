@@ -53,11 +53,11 @@ namespace Nachtwache.Game.View
         // ------------------------------------------------------------------ model
         private void Build()
         {
-            var skin = Gfx.Lit("hollow_skin", new Color(0.72f, 0.7f, 0.66f), Gfx.Flesh(), 1.2f, 0.24f);
-            var dark = Gfx.Lit("hollow_void", Color.black, null, 1f, 0f);
-            var tar = Gfx.Lit("hollow_tar", new Color(0.025f, 0.015f, 0.015f), null, 1f, 0.85f);
-            var teeth = Gfx.Lit("hollow_teeth", new Color(0.7f, 0.64f, 0.48f), null, 1f, 0.55f);
-            var rag = Gfx.Lit("hollow_rag", new Color(0.2f, 0.19f, 0.17f), Gfx.Fabric(), 3f, 0.02f);
+            var skin = Gfx.Lit("hollow_skin", new Color(0.56f, 0.545f, 0.51f), Gfx.Flesh(), 0.2f);
+            var dark = Gfx.Lit("hollow_void", Color.black, null, 0f);
+            var tar = Gfx.Lit("hollow_tar", new Color(0.025f, 0.015f, 0.015f), null, 0.85f);
+            var teeth = Gfx.Lit("hollow_teeth", new Color(0.58f, 0.52f, 0.38f), null, 0.55f);
+            var rag = Gfx.Lit("hollow_rag", new Color(0.28f, 0.26f, 0.23f), Gfx.Fabric(), 0.02f);
 
             _model = Node(transform, "model", Vector3.zero);
             _hips = Node(_model, "hips", new Vector3(0, HipHeight, 0));
@@ -176,7 +176,7 @@ namespace Nachtwache.Game.View
             g.SetKeys(new[] { new GradientColorKey(Color.black, 0), new GradientColorKey(Color.black, 1) },
                 new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(0.6f, 0.3f), new GradientAlphaKey(0, 1) });
             col.color = g;
-            ps.GetComponent<ParticleSystemRenderer>().material = Gfx.Fade("enemy_haze", new Color(0.03f, 0.03f, 0.035f, 0.7f), Gfx.Smoke());
+            ps.GetComponent<ParticleSystemRenderer>().material = Gfx.Haze("enemy_haze", new Color(0.03f, 0.03f, 0.035f, 0.7f), Gfx.Smoke());
             _smoke = ps;
         }
 
@@ -469,31 +469,47 @@ namespace Nachtwache.Game.View
             });
         }
 
+        /// <summary>
+        /// UVs are in metres. The texture runs around one half of the tube and is mirrored on the
+        /// other, so there is no visible seam whatever the circumference. The two columns where it
+        /// turns round (left and right side) are doubled to keep the normal map's directions clean.
+        /// </summary>
         public static Mesh Build(string name, int rings, int segs, Profile profile, Bump bump = null)
         {
-            var v = new List<Vector3>(rings * segs + 2);
-            var uv = new List<Vector2>(rings * segs + 2);
+            int half = segs / 2, cols = segs + 2;
+            var v = new List<Vector3>(rings * cols + 2);
+            var uv = new List<Vector2>(rings * cols + 2);
             var tris = new List<int>(rings * segs * 6);
             var centers = new Vector3[rings];
             var radii = new float[rings];
+            float meanRadius = 0f;
+            for (int i = 0; i < rings; i++)
+            {
+                profile(i / (float)(rings - 1), out centers[i], out float rx, out float rz);
+                radii[i] = Mathf.Min(rx, rz);
+                meanRadius += (rx + rz) * 0.5f / rings;
+            }
+            float along = 0f;
             for (int i = 0; i < rings; i++)
             {
                 float t = i / (float)(rings - 1);
                 profile(t, out var c, out float rx, out float rz);
-                centers[i] = c;
-                radii[i] = Mathf.Min(rx, rz);
-                for (int j = 0; j < segs; j++)
+                if (i > 0) along += (centers[i] - centers[i - 1]).magnitude;
+                for (int col = 0; col < cols; col++)
                 {
-                    float a = j / (float)segs * Mathf.PI * 2f;
+                    int j = col <= half ? col : col - 1; // column half + 1 repeats column half, the last one repeats the first
+                    float a = (j % segs) / (float)segs * Mathf.PI * 2f;
                     float k = bump != null ? bump(t, a) : 1f;
                     v.Add(c + new Vector3(Mathf.Cos(a) * rx * k, 0, Mathf.Sin(a) * rz * k));
-                    uv.Add(new Vector2(j / (float)segs * 2f, t * 2.5f));
+                    int turn = j <= half ? j : segs - j;
+                    uv.Add(new Vector2(turn / (float)segs * Mathf.PI * 2f * meanRadius, along));
                 }
             }
             for (int i = 0; i < rings - 1; i++)
-                for (int j = 0; j < segs; j++)
+                for (int col = 0; col < cols - 1; col++)
                 {
-                    int a = i * segs + j, b = i * segs + (j + 1) % segs, c = (i + 1) * segs + (j + 1) % segs, d = (i + 1) * segs + j;
+                    if (col == half) continue; // between the doubled columns
+                    int a = i * cols + col, b = a + 1, c = b + cols, d = a + cols;
                     var outward = v[a] - centers[i];
                     Tri(v, tris, a, b, c, outward);
                     Tri(v, tris, a, c, d, outward);
@@ -506,22 +522,38 @@ namespace Nachtwache.Game.View
             m.SetUVs(0, uv);
             m.SetTriangles(tris, 0);
             m.RecalculateNormals();
+            // the doubled columns share their normal, otherwise a shading edge would show
+            var n = m.normals;
+            for (int i = 0; i < rings; i++)
+            {
+                Weld(n, i * cols + half, i * cols + half + 1);
+                Weld(n, i * cols, i * cols + cols - 1);
+            }
+            m.normals = n;
             m.RecalculateBounds();
             m.RecalculateTangents();
             return m;
         }
 
+        private static void Weld(Vector3[] n, int a, int b)
+        {
+            var avg = n[a] + n[b];
+            if (avg.sqrMagnitude > 1e-8f) n[a] = n[b] = avg.normalized;
+        }
+
         private static void Cap(List<Vector3> v, List<Vector2> uv, List<int> tris, Vector3[] centers, float[] radii, int segs, int ring, int neighbour)
         {
+            int half = segs / 2, cols = segs + 2;
             var axis = (centers[ring] - centers[neighbour]).normalized;
+            float bulge = radii[ring] * 0.6f;
             int pole = v.Count;
-            v.Add(centers[ring] + axis * radii[ring] * 0.6f);
-            // the pole sits a little beyond the ring in UV: with the same v as the ring every cap
-            // triangle is flat in UV space, its tangent is undefined, and with the skin's normal map
-            // that gave invalid pixels that the bloom blew up into bright blobs at the knees
-            uv.Add(new Vector2(0.5f, ring == 0 ? -0.15f : 2.65f));
-            for (int j = 0; j < segs; j++)
-                Tri(v, tris, pole, ring * segs + j, ring * segs + (j + 1) % segs, axis);
+            v.Add(centers[ring] + axis * bulge);
+            // beyond the ring in UV as well: with the same v every cap triangle would be flat in UV
+            // space and its tangent undefined, which shows as broken pixels with a normal map
+            var edge = uv[ring * cols + half / 2];
+            uv.Add(new Vector2(edge.x, edge.y + (ring == 0 ? -1f : 1f) * Mathf.Max(0.002f, radii[ring])));
+            for (int col = 0; col < cols - 1; col++)
+                if (col != half) Tri(v, tris, pole, ring * cols + col, ring * cols + col + 1, axis);
         }
 
         private static void Tri(List<Vector3> v, List<int> tris, int a, int b, int c, Vector3 outward)

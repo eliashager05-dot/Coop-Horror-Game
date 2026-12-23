@@ -6,8 +6,9 @@ Hinweise und Gegenstände, löst Rätsel (einige nur gemeinsam), weicht dem *Hoh
 den Fluch mit einem Ritual im Keller – und flieht zusammen durch das Hauptportal.
 
 Spielerisch angelehnt an Koop-Horror wie *Pacify*, aber vollständig eigenständig: eigene Welt,
-eigene Figur, eigene Karte, eigene Rätsel. Es gibt keine fremden Assets – alle Modelle, Texturen,
-Klänge und die Musik werden **zur Laufzeit prozedural erzeugt**.
+eigene Figur, eigene Karte, eigene Rätsel. Es gibt keine fremden Assets – Modelle, Klänge
+und die Musik werden **zur Laufzeit prozedural erzeugt**, die Oberflächen-Texturen stammen aus dem
+eigenen Generator `Tools/Textures/generate_textures.py`.
 
 ---
 
@@ -141,7 +142,7 @@ docs/                Architektur und Spieldesign
 | Wiederverbinden | Mitspieler können nach einem Verbindungsabbruch innerhalb von 2 Minuten automatisch wieder einsteigen. Neue Spieler können einer laufenden Partie weiterhin nicht beitreten. |
 | Host verlässt das Spiel | Partie endet für alle (kein Host-Wechsel auf Transportebene) |
 | Sprachchat | Nähe-Sprachchat über die eigene Verbindung (16 kHz, IMA-ADPCM, ~64 kbit/s pro Sprecher, über den Host weitergeleitet). Noch nicht von Hand mit echten Mikrofonen getestet; Lautstärke ggf. nachjustieren. |
-| Grafik | prozedural aus Grundkörpern – stimmungsvoll, aber keine Künstler-Assets/Animationen |
+| Grafik | eigene PBR-Oberflächen (Farbe, Normalen, Metall/Verdeckung/Glätte) in echter Größe auf prozeduralen Modellen; keine Künstler-Assets/Animationen |
 | Builds | Windows-64-Bit-Build per Menü oder `run-unity.ps1 build`; startet bis ins Hauptmenü ohne Fehler. Partie und Mehrspieler im Build noch nicht von Hand getestet |
 | Inhalte | eine Karte, zwei Gegner (der Hohle, die Puppe) |
 

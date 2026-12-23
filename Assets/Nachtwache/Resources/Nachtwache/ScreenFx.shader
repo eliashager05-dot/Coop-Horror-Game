@@ -1,6 +1,6 @@
 // Full-screen look for the player camera (Built-in pipeline, OnRenderImage):
 // ambient occlusion (contact shadows in corners and under furniture), exposure, bloom around
-// bright lights, filmic (ACES) tone mapping, chromatic fringes towards the edges,
+// bright lights, filmic tone mapping, chromatic fringes towards the edges,
 // desaturated cold/warm split toning, contrast, slightly lifted blacks, heavy vignette and
 // animated film grain that is strongest in the dark. _Fear (0..1) pushes everything further
 // when the Hollow is close.
@@ -195,10 +195,11 @@ Shader "Hidden/Nachtwache/ScreenFx"
             float4 _ShadowTint, _HighTint;
             sampler2D _AOTex;
 
-            // filmic curve (Narkowicz's ACES fit): natural highlight roll-off, rich darks
-            float3 aces(float3 x)
+            // extended Reinhard, white at 4: bright things roll off softly like on film. Unlike the
+            // usual ACES fit it does not crush the darks, and nearly all of this game is dark.
+            float3 toneMap(float3 x)
             {
-                return saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14));
+                return saturate(x * (1.0 + x / 16.0) / (1.0 + x));
             }
 
             float hash(float2 p)
@@ -243,7 +244,7 @@ Shader "Hidden/Nachtwache/ScreenFx"
                 c = shoulder(c);
                 #else
                 // linear HDR -> exposure -> filmic tone curve -> display (gamma) for the grade below
-                c = aces(c * _Exposure);
+                c = toneMap(c * _Exposure);
                 c = LinearToGammaSpace(c);
                 #endif
 

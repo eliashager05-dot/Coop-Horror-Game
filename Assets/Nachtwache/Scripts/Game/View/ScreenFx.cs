@@ -44,7 +44,7 @@ namespace Nachtwache.Game.View
         private static readonly int BlurDirId = Shader.PropertyToID("_BlurDir");
 
         /// <summary>Overall brightness before the tone curve (linear colour space only).</summary>
-        public float Exposure = 1.0f;
+        public float Exposure = 1.3f;
         /// <summary>Ambient occlusion on/off (needs the camera's depth+normals pass).</summary>
         public bool AmbientOcclusion = true;
 
@@ -98,9 +98,9 @@ namespace Nachtwache.Game.View
             float beat = (t * 1.15f) % 1f;
             float pulse = Mathf.Exp(-beat * 18f) + 0.6f * Mathf.Exp(-Mathf.Abs(beat - 0.22f) * 18f);
 
-            _mat.SetFloat(GrainId, 0.085f);
+            _mat.SetFloat(GrainId, 0.05f);
             _mat.SetFloat(VignetteId, 1.35f);
-            _mat.SetFloat(AberrationId, 0.022f);
+            _mat.SetFloat(AberrationId, 0.006f);
             _mat.SetFloat(DesatId, 0.32f);
             _mat.SetFloat(ContrastId, 1.12f);
             _mat.SetFloat(LiftId, 0.018f);
@@ -176,7 +176,7 @@ namespace Nachtwache.Game.View
             // high enough that the flashlight's shiny highlights on skin or cloth right in front of
             // the player do not glow; lamps and other emissive parts are made bright enough to pass it
             bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
-            _mat.SetFloat(ThresholdId, linear ? 3.0f : 2.0f);
+            _mat.SetFloat(ThresholdId, linear ? 4.0f : 2.0f);
             _mat.SetFloat(KneeId, linear ? 1.0f : 0.4f);
 
             for (int i = 0; i < MaxBloomLevels && w >= 8 && h >= 8; i++)

@@ -2,11 +2,10 @@
 #   .\Tools\Unity\run-unity.ps1 compile       import + compile, then quit
 #   .\Tools\Unity\run-unity.ps1 tests         run the EditMode tests (results in Logs/editmode-results.xml)
 #   .\Tools\Unity\run-unity.ps1 screenshots   play the game and capture screenshots into Screenshots/
-#   .\Tools\Unity\run-unity.ps1 textures      download the CC0 photo textures (ambientCG) and pack them for Unity
 #   .\Tools\Unity\run-unity.ps1 build         Windows player into Builds/Windows, zipped as Builds/Nachtwache-Windows.zip
 # Logs go to Logs/unity-<mode>.log. Set $env:UNITY_EXE to override the editor path.
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('compile', 'tests', 'screenshots', 'build', 'textures')][string]$Mode
+    [Parameter(Mandatory = $true)][ValidateSet('compile', 'tests', 'screenshots', 'build')][string]$Mode
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,12 +27,6 @@ switch ($Mode) {
     }
     # needs a graphics device: no -nographics; the method quits the editor itself
     'screenshots' { $unityArgs += @('-executeMethod', 'Nachtwache.EditorTools.ScreenshotCapture.Run') }
-    # download first (PowerShell), then Unity packs the maps; the method quits the editor itself
-    'textures' {
-        & (Join-Path $PSScriptRoot 'fetch-textures.ps1')
-        if ($LASTEXITCODE -ne 0) { "Download unvollstaendig - packe, was da ist." }
-        $unityArgs += @('-executeMethod', 'Nachtwache.EditorTools.PhotoTextures.Run')
-    }
     # the method quits the editor itself (exit code = build result)
     'build' { $unityArgs += @('-buildTarget', 'Win64', '-executeMethod', 'Nachtwache.EditorTools.BuildWindows.Run') }
 }

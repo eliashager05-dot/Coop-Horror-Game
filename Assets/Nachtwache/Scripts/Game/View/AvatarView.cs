@@ -102,17 +102,17 @@ namespace Nachtwache.Game.View
             Color hairTone = HairTones[(look * 3 + 1) % HairTones.Length];
             int hairStyle = look % 3; // 0 short, 1 long, 2 beanie
 
-            var jacket = Gfx.Lit("jacket_" + Id, Color.Lerp(Color, new Color(0.5f, 0.5f, 0.5f), 0.25f) * 0.72f, Gfx.Workwear(), 1.2f, 0.08f);
-            var jacketDark = Gfx.Lit("jacketdark_" + Id, Color * 0.3f, Gfx.Fabric(), 3f, 0.05f);
-            var stripe = Gfx.Lit("reflect_stripe", new Color(0.62f, 0.62f, 0.58f), Gfx.Fabric(), 4f, 0.35f);
-            var trousers = Gfx.Lit("trousers", new Color(0.16f, 0.16f, 0.17f), Gfx.Workwear(), 1.2f, 0.05f);
-            var boots = Gfx.Lit("boots", new Color(0.09f, 0.07f, 0.06f), null, 1f, 0.35f);
-            var sole = Gfx.Lit("sole", new Color(0.04f, 0.04f, 0.04f), null, 1f, 0.1f);
-            var skin = Gfx.Lit("skin_" + look % SkinTones.Length, skinTone, Gfx.Skin(), 1f, 0.2f);
-            var lips = Gfx.Lit("lips_" + look % SkinTones.Length, skinTone * new Color(0.82f, 0.62f, 0.6f), null, 1f, 0.4f);
-            var hair = Gfx.Lit("hair_" + (look * 3 + 1) % HairTones.Length, hairTone, Gfx.Hair(), 1f, 0.22f);
-            var eyeWhite = Gfx.Lit("eye_white", new Color(0.82f, 0.8f, 0.76f), null, 1f, 0.7f);
-            var iris = Gfx.Lit("eye_iris", new Color(0.05f, 0.04f, 0.035f), null, 1f, 0.85f);
+            var jacket = Gfx.Lit("jacket_" + Id, Color.Lerp(Color, new Color(0.5f, 0.5f, 0.5f), 0.25f) * 0.95f, Gfx.Workwear(), 0.08f);
+            var jacketDark = Gfx.Lit("jacketdark_" + Id, Color * 0.4f, Gfx.Fabric(), 0.05f);
+            var stripe = Gfx.Lit("reflect_stripe", new Color(0.80f, 0.80f, 0.75f), Gfx.Fabric(), 0.35f);
+            var trousers = Gfx.Lit("trousers", new Color(0.22f, 0.22f, 0.235f), Gfx.Workwear(), 0.05f);
+            var boots = Gfx.Lit("boots", new Color(0.09f, 0.07f, 0.06f), null, 0.35f);
+            var sole = Gfx.Lit("sole", new Color(0.04f, 0.04f, 0.04f), null, 0.1f);
+            var skin = Gfx.Lit("skin_" + look % SkinTones.Length, skinTone, Gfx.Skin(), 0.2f);
+            var lips = Gfx.Lit("lips_" + look % SkinTones.Length, skinTone * new Color(0.82f, 0.62f, 0.6f), null, 0.4f);
+            var hair = Gfx.Lit("hair_" + (look * 3 + 1) % HairTones.Length, hairTone, Gfx.Hair(), 0.22f);
+            var eyeWhite = Gfx.Lit("eye_white", new Color(0.82f, 0.8f, 0.76f), null, 0.7f);
+            var iris = Gfx.Lit("eye_iris", new Color(0.05f, 0.04f, 0.035f), null, 0.85f);
 
             _hips = Joint(transform, "hips", new Vector3(0, HipHeight, 0));
             Shapes.Part(_hips, AvatarMeshes.Pelvis, trousers, Vector3.zero, Vector3.one, default, "pelvis");
@@ -188,7 +188,7 @@ namespace Nachtwache.Game.View
             if (hairStyle == 2) Shapes.Part(_head, AvatarMeshes.Beanie, jacketDark, new Vector3(0, 0.138f, -0.01f), Vector3.one, default, "beanie");
 
             // flashlight
-            var torchMat = Gfx.Lit("torch", new Color(0.15f, 0.15f, 0.15f), Gfx.Metal(), 1f, 0.6f);
+            var torchMat = Gfx.Lit("torch", new Color(0.24f, 0.24f, 0.25f), Gfx.Brass(), 0.6f);
             Shapes.Part(_torch, Shapes.CylinderMesh, torchMat, new Vector3(0, 0, 0.02f), new Vector3(0.035f, 0.07f, 0.035f), new Vector3(90, 0, 0), "torchbody");
             Shapes.Part(_torch, Shapes.CylinderMesh, torchMat, new Vector3(0, 0, 0.1f), new Vector3(0.05f, 0.025f, 0.05f), new Vector3(90, 0, 0), "torchhead");
             var lens = Gfx.Glow("torch_lens", new Color(0.9f, 0.88f, 0.8f), new Color(2.4f, 2.25f, 1.9f));
@@ -199,9 +199,9 @@ namespace Nachtwache.Game.View
             _beam = lg.AddComponent<Light>();
             _beam.type = LightType.Spot;
             _beam.range = 16f;
-            _beam.spotAngle = 58f;
-            _beam.innerSpotAngle = 28f;
-            _beam.intensity = 2.2f;
+            _beam.spotAngle = 78f;
+            _beam.innerSpotAngle = 36f;
+            _beam.intensity = 2f;
             _beam.color = new Color(1f, 0.95f, 0.86f);
             _beam.shadows = LightShadows.None;
             _beam.cookie = Gfx.FlashlightCookie();
