@@ -88,7 +88,7 @@ namespace Nachtwache.Game.View
         {
             // slow pulse of the glint
             float p = 0.6f + 0.4f * Mathf.Sin(Time.time * 2.2f + _phase);
-            _glint.SetColor("_EmissionColor", _glintColor * p);
+            _glint.SetColor("_EmissionColor", Gfx.HdrForShader(_glintColor * p));
             if (Items.IsFragment(Item?.Type)) _model.localRotation = Quaternion.Euler(0, Time.time * 25f, 0);
         }
     }

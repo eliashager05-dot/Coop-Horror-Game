@@ -1,9 +1,11 @@
 // Full-screen look for the player camera (Built-in pipeline, OnRenderImage):
-// bloom around bright lights, a soft highlight roll-off, chromatic fringes towards the edges,
+// ambient occlusion (contact shadows in corners and under furniture), exposure, bloom around
+// bright lights, filmic (ACES) tone mapping, chromatic fringes towards the edges,
 // desaturated cold/warm split toning, contrast, slightly lifted blacks, heavy vignette and
 // animated film grain that is strongest in the dark. _Fear (0..1) pushes everything further
 // when the Hollow is close.
-// Pass 0 = final image, passes 1-3 build the bloom (bright pass, downsample, upsample).
+// Pass 0 = final image, passes 1-3 build the bloom (bright pass, downsample, upsample),
+// passes 4-5 the ambient occlusion (estimate at half resolution, edge-aware blur).
 // Lives in Resources so it is included in player builds.
 Shader "Hidden/Nachtwache/ScreenFx"
 {
@@ -12,6 +14,7 @@ Shader "Hidden/Nachtwache/ScreenFx"
         _MainTex ("Texture", 2D) = "white" {}
         _BloomTex ("Bloom", 2D) = "black" {}
         _BaseTex ("Base", 2D) = "black" {}
+        _AOTex ("AO", 2D) = "white" {}
     }
 
     CGINCLUDE
@@ -22,6 +25,104 @@ Shader "Hidden/Nachtwache/ScreenFx"
     sampler2D _BloomTex;
     sampler2D _BaseTex;
     float _Threshold, _Knee;
+    sampler2D _CameraDepthNormalsTexture;
+    float _AORadius, _AOIntensity, _AOFade;
+    float4 _AOSize;   // xy = size of the AO target in pixels
+    float4 _BlurDir;  // xy = one-texel step of the blur
+
+    // ---------------------------------------------------------------- ambient occlusion
+    // Scalable Ambient Obscurance style estimate from the camera's depth+normals texture
+    // (after Keijiro Takahashi's KinoObscurance, MIT). View space here has +z pointing forward.
+    static const int AO_SAMPLES = 12;
+
+    float hash12(float2 p)
+    {
+        float3 p3 = frac(float3(p.xyx) * 0.1031);
+        p3 += dot(p3, p3.yzx + 33.33);
+        return frac((p3.x + p3.y) * p3.z);
+    }
+
+    float gradientNoise(float2 px)
+    {
+        return frac(52.9829189 * frac(dot(px, float2(0.06711056, 0.00583715))));
+    }
+
+    void sampleDepthNormal(float2 uv, out float depth, out float3 normal)
+    {
+        float4 cdn = tex2Dlod(_CameraDepthNormalsTexture, float4(uv, 0, 0));
+        float d01;
+        DecodeDepthNormal(cdn, d01, normal);
+        normal.z = -normal.z;
+        depth = d01 >= 0.9999 ? 1e6 : d01 * _ProjectionParams.z;
+    }
+
+    float3 viewPos(float2 uv, float depth, float2 p11_22, float2 p13_31)
+    {
+        return float3((uv * 2.0 - 1.0 - p13_31) / p11_22 * depth, depth);
+    }
+
+    half4 fragAO(v2f_img i) : SV_Target
+    {
+        float2 uv = i.uv;
+        float depth; float3 n;
+        sampleDepthNormal(uv, depth, n);
+        if (depth > _AOFade) return 1.0;
+
+        float3x3 proj = (float3x3)unity_CameraProjection;
+        float2 p11_22 = float2(unity_CameraProjection._11, unity_CameraProjection._22);
+        float2 p13_31 = float2(unity_CameraProjection._13, unity_CameraProjection._23);
+        float3 vpos = viewPos(uv, depth, p11_22, p13_31);
+
+        float gn = gradientNoise(uv * _AOSize.xy);
+        float occ = 0.0;
+        for (int s = 0; s < AO_SAMPLES; s++)
+        {
+            float u = frac(hash12(float2(s, 1.7)) + gn) * 2.0 - 1.0;
+            float th = (hash12(float2(s, 9.3)) + gn) * UNITY_PI * 2.0;
+            float3 dir = float3(float2(cos(th), sin(th)) * sqrt(1.0 - u * u), u);
+            dir *= sqrt((s + 1.0) / AO_SAMPLES) * _AORadius;
+            dir = dot(dir, n) < 0 ? -dir : dir;
+
+            float3 ps = vpos + dir;
+            float3 pc = mul(proj, ps);
+            float2 uvs = (pc.xy / ps.z + 1.0) * 0.5;
+            float ds; float3 ns;
+            sampleDepthNormal(uvs, ds, ns);
+            float3 v = viewPos(uvs, ds, p11_22, p13_31) - vpos;
+            float a1 = max(dot(v, n) - 0.004 * depth, 0.0);
+            float a2 = dot(v, v) + 0.0001;
+            occ += a1 / a2;
+        }
+        occ *= _AORadius;
+        occ = pow(max(occ * _AOIntensity / AO_SAMPLES, 0.0), 0.6);
+        // fade out with distance (fog hides it anyway) so far walls don't get dark halos
+        occ *= saturate(1.0 - depth / _AOFade);
+        return 1.0 - saturate(occ);
+    }
+
+    // separable blur that does not smear across edges (weights by normal similarity)
+    half4 fragAOBlur(v2f_img i) : SV_Target
+    {
+        float d0; float3 n0;
+        sampleDepthNormal(i.uv, d0, n0);
+        half sum = tex2D(_MainTex, i.uv).r * 0.2270270270;
+        half wsum = 0.2270270270;
+        static const float w[2] = { 0.3162162162, 0.0702702703 };
+        static const float o[2] = { 1.3846153846, 3.2307692308 };
+        for (int k = 0; k < 2; k++)
+        {
+            for (int sgn = -1; sgn <= 1; sgn += 2)
+            {
+                float2 uv = i.uv + _BlurDir.xy * o[k] * sgn;
+                float d; float3 n;
+                sampleDepthNormal(uv, d, n);
+                half wk = w[k] * pow(saturate(dot(n0, n)), 8.0) * saturate(1.0 - abs(d - d0) / (0.1 * d0 + 0.05));
+                sum += tex2D(_MainTex, uv).r * wk;
+                wsum += wk;
+            }
+        }
+        return sum / max(wsum, 1e-4);
+    }
 
     // bright pass: only what is brighter than the threshold glows, with a soft knee
     // (4 taps, averaged with weights that tame single very bright pixels so the glow does not sparkle)
@@ -90,7 +191,15 @@ Shader "Hidden/Nachtwache/ScreenFx"
             #pragma fragment frag
 
             float _Grain, _Vignette, _Aberration, _Desat, _Contrast, _Lift, _Seed, _Fear, _Pulse, _Bloom;
+            float _Exposure, _AOAmount;
             float4 _ShadowTint, _HighTint;
+            sampler2D _AOTex;
+
+            // filmic curve (Narkowicz's ACES fit): natural highlight roll-off, rich darks
+            float3 aces(float3 x)
+            {
+                return saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14));
+            }
 
             float hash(float2 p)
             {
@@ -128,8 +237,15 @@ Shader "Hidden/Nachtwache/ScreenFx"
                 #if UNITY_UV_STARTS_AT_TOP
                 if (_MainTex_TexelSize.y < 0) buv.y = 1.0 - buv.y;
                 #endif
+                c *= lerp(1.0, tex2D(_AOTex, buv).r, _AOAmount);
                 c += tex2D(_BloomTex, buv).rgb * _Bloom;
+                #if defined(UNITY_COLORSPACE_GAMMA)
                 c = shoulder(c);
+                #else
+                // linear HDR -> exposure -> filmic tone curve -> display (gamma) for the grade below
+                c = aces(c * _Exposure);
+                c = LinearToGammaSpace(c);
+                #endif
 
                 // grading (gamma space)
                 float l = dot(c, float3(0.299, 0.587, 0.114));
@@ -146,7 +262,11 @@ Shader "Hidden/Nachtwache/ScreenFx"
                 float n = hash(floor(i.uv * _ScreenParams.xy) + _Seed * 131.0) - 0.5;
                 c += n * _Grain * (1.25 - l) * (1.0 + _Fear * 0.8);
 
-                return fixed4(saturate(c), 1.0);
+                c = saturate(c);
+                #if !defined(UNITY_COLORSPACE_GAMMA)
+                c = GammaToLinearSpace(c); // the sRGB back buffer converts it back on write
+                #endif
+                return fixed4(c, 1.0);
             }
             ENDCG
         }
@@ -175,6 +295,26 @@ Shader "Hidden/Nachtwache/ScreenFx"
             CGPROGRAM
             #pragma vertex vert_img
             #pragma fragment fragUp
+            ENDCG
+        }
+
+        // 4: ambient occlusion estimate
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert_img
+            #pragma fragment fragAO
+            #pragma target 3.0
+            ENDCG
+        }
+
+        // 5: ambient occlusion blur
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert_img
+            #pragma fragment fragAOBlur
+            #pragma target 3.0
             ENDCG
         }
     }

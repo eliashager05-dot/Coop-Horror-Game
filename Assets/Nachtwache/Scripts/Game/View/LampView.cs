@@ -93,7 +93,7 @@ namespace Nachtwache.Game.View
             }
             // bright enough to pass the bloom threshold (ScreenFx) so the bulbs get a halo
             v._bulbColor *= 1.6f;
-            if (v._bulb != null) v._bulb.SetColor("_EmissionColor", v._bulbColor);
+            if (v._bulb != null) v._bulb.SetColor("_EmissionColor", Gfx.HdrForShader(v._bulbColor));
             var lgo = new GameObject("light");
             lgo.transform.SetParent(go.transform, false);
             lgo.transform.position = new Vector3(def.X, lightY, def.Z);
@@ -136,7 +136,7 @@ namespace Nachtwache.Game.View
                 Light.intensity = _base * _level;
                 Light.enabled = !Culled && _level > 0.01f;
             }
-            if (_bulb != null) _bulb.SetColor("_EmissionColor", _bulbColor * Mathf.Max(0.02f, _level));
+            if (_bulb != null) _bulb.SetColor("_EmissionColor", Gfx.HdrForShader(_bulbColor * Mathf.Max(0.02f, _level)));
         }
     }
 }

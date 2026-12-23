@@ -144,6 +144,8 @@ namespace Nachtwache.Game
             // the dark (a flat ambient makes every surface the same grey)
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             float b = Mathf.Clamp(Settings.Brightness, 0.5f, 2f);
+            // these values were tuned in gamma space; in linear space dark colours get much darker
+            if (QualitySettings.activeColorSpace == ColorSpace.Linear) b *= 1.8f;
             RenderSettings.ambientSkyColor = new Color(0.027f, 0.028f, 0.038f) * b;
             RenderSettings.ambientEquatorColor = new Color(0.022f, 0.022f, 0.029f) * b;
             RenderSettings.ambientGroundColor = new Color(0.012f, 0.011f, 0.012f) * b;

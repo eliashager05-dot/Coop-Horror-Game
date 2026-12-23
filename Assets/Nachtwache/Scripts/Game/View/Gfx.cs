@@ -5,9 +5,12 @@ using UnityEngine.Rendering;
 namespace Nachtwache.Game.View
 {
     /// <summary>
-    /// Procedural textures and material factory. Everything visual is generated at runtime,
-    /// the project ships no binary art assets. Works with the Built-in pipeline (Standard
-    /// shader) and falls back to URP/Lit when a URP asset is active.
+    /// Textures and material factory. Every surface is a full PBR set (colour, normal map, and a
+    /// mask with ambient occlusion in G and smoothness in A). Where a photo-scanned CC0 texture set
+    /// has been downloaded into Resources/Nachtwache/Photo (menu "Nachtwache/Fotorealistische
+    /// Texturen laden", see Editor/PhotoTextures.cs) it replaces the procedural texture of the same
+    /// kind; otherwise everything is generated at runtime. Works with the Built-in pipeline
+    /// (Standard shader) and falls back to URP/Lit when a URP asset is active.
     /// </summary>
     public static class Gfx
     {
@@ -16,6 +19,38 @@ namespace Nachtwache.Game.View
         private static readonly Dictionary<string, Material> Cache = new Dictionary<string, Material>();
         private static readonly Dictionary<string, Texture2D> TexCache = new Dictionary<string, Texture2D>();
         private static readonly Dictionary<Texture2D, Texture2D> NormalCache = new Dictionary<Texture2D, Texture2D>();
+        private static readonly Dictionary<Texture2D, Texture2D> MaskCache = new Dictionary<Texture2D, Texture2D>();
+        private static readonly Dictionary<Texture2D, Color> AverageColor = new Dictionary<Texture2D, Color>();
+        private static readonly Dictionary<Texture2D, string> TexKind = new Dictionary<Texture2D, string>();
+        private static readonly Dictionary<string, PhotoSet> PhotoCache = new Dictionary<string, PhotoSet>();
+
+        /// <summary>A downloaded photo texture set (see Editor/PhotoTextures.cs).</summary>
+        private sealed class PhotoSet
+        {
+            public Texture2D Color, Normal, Mask;
+            /// <summary>Real size of one texture tile in metres.</summary>
+            public float TileMetres;
+            /// <summary>Average brightness of the colour map, used to keep each material's brightness.</summary>
+            public float Luminance;
+        }
+
+        /// <summary>
+        /// Which photo set replaces which procedural texture, and how many metres one tile of the
+        /// procedural texture covers at tiling 1 (so the photo is scaled to its real size).
+        /// Must match the names in Editor/PhotoTextures.cs.
+        /// </summary>
+        private static readonly Dictionary<string, (string set, float procMetres, float photoMetres, float lum)> PhotoFor =
+            new Dictionary<string, (string, float, float, float)>
+            {
+                { "floorboards", ("WoodFloor", 2f, 2f, 0.32f) },
+                { "stone", ("Bricks", 2f, 2f, 0.3f) },
+                { "roughstone", ("Rock", 2f, 2f, 0.3f) },
+                { "plaster", ("Plaster", 2f, 2f, 0.6f) },
+                { "tiles", ("Tiles", 2f, 1f, 0.45f) },
+                { "wood", ("Wood", 2f, 1f, 0.35f) },
+                { "fabric", ("Fabric", 1f, 1f, 0.4f) },
+                { "metal", ("Rust", 1f, 1f, 0.3f) },
+            };
 
         /// <summary>
         /// How strongly each surface texture is turned into relief (normal map). The brightness of
@@ -56,21 +91,83 @@ namespace Nachtwache.Game.View
             m = new Material(_lit) { name = key, color = color };
             if (tex != null)
             {
-                m.mainTexture = tex;
+                var photo = Photo(tex);
+                Texture2D albedo = tex, normal = null, mask = null;
+                float glossScale = smoothness;
+                if (photo != null)
+                {
+                    albedo = photo.Color;
+                    normal = photo.Normal;
+                    mask = photo.Mask;
+                    var (_, procMetres, _, _) = PhotoFor[TexKind[tex]];
+                    tiling *= procMetres / photo.TileMetres;
+                    // the photo already has its own colours: keep only the brightness the old
+                    // procedural tint gave this material (dark vs. light wood) and a hint of its hue
+                    float target = Luma(color) * Luma(AverageColor.TryGetValue(tex, out var avg) ? avg : Color.gray) / Mathf.Max(0.05f, photo.Luminance);
+                    var grey = new Color(target, target, target, 1f);
+                    var hue = Luma(color) > 0.001f ? color * (target / Luma(color)) : grey;
+                    var tint = Color.Lerp(grey, hue, 0.25f);
+                    tint.a = color.a;
+                    m.color = tint;
+                    // photo smoothness maps are already realistic: the old per-material number now
+                    // only nudges them (wet stone vs. dusty plaster)
+                    glossScale = Mathf.Clamp(0.65f + smoothness, 0.6f, 1f);
+                }
+                else
+                {
+                    NormalCache.TryGetValue(tex, out normal);
+                    MaskCache.TryGetValue(tex, out mask);
+                    if (mask != null) glossScale = Mathf.Clamp01(smoothness * 1.6f + 0.05f);
+                }
+                m.mainTexture = albedo;
                 m.mainTextureScale = new Vector2(tiling, tiling);
-                if (NormalCache.TryGetValue(tex, out var normal) && m.HasProperty("_BumpMap"))
+                if (normal != null && m.HasProperty("_BumpMap"))
                 {
                     // Built-in Standard and URP/Lit share these names; the base texture's tiling
-                    // is used for the normal map as well.
+                    // is used for all maps
                     m.SetTexture("_BumpMap", normal);
                     if (m.HasProperty("_BumpScale")) m.SetFloat("_BumpScale", 1f);
                     m.EnableKeyword("_NORMALMAP");
+                }
+                if (mask != null && !_urp && m.HasProperty("_MetallicGlossMap"))
+                {
+                    // Standard shader: metallic in R, smoothness in A; occlusion from G of the same map
+                    m.SetTexture("_MetallicGlossMap", mask);
+                    m.EnableKeyword("_METALLICGLOSSMAP");
+                    m.SetFloat("_GlossMapScale", glossScale);
+                    m.SetFloat("_SmoothnessTextureChannel", 0f);
+                    m.SetTexture("_OcclusionMap", mask);
+                    m.SetFloat("_OcclusionStrength", 1f);
                 }
             }
             SetSmooth(m, smoothness);
             m.enableInstancing = true;
             Cache[k] = m;
             return m;
+        }
+
+        private static float Luma(Color c) => c.r * 0.299f + c.g * 0.587f + c.b * 0.114f;
+
+        /// <summary>The downloaded photo set that replaces this procedural texture, if there is one.</summary>
+        private static PhotoSet Photo(Texture2D proc)
+        {
+            if (_urp || !TexKind.TryGetValue(proc, out var kind) || !PhotoFor.TryGetValue(kind, out var info)) return null;
+            if (PhotoCache.TryGetValue(info.set, out var cached)) return cached;
+            PhotoSet set = null;
+            var col = Resources.Load<Texture2D>($"Nachtwache/Photo/{info.set}_Color");
+            if (col != null)
+            {
+                set = new PhotoSet
+                {
+                    Color = col,
+                    Normal = Resources.Load<Texture2D>($"Nachtwache/Photo/{info.set}_Normal"),
+                    Mask = Resources.Load<Texture2D>($"Nachtwache/Photo/{info.set}_Mask"),
+                    TileMetres = info.photoMetres,
+                    Luminance = info.lum,
+                };
+            }
+            PhotoCache[info.set] = set;
+            return set;
         }
 
         /// <summary>Self-illuminated material (lamp bulbs, eyes, glowing items).</summary>
@@ -99,7 +196,21 @@ namespace Nachtwache.Game.View
         {
             m.EnableKeyword("_EMISSION");
             m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
-            m.SetColor("_EmissionColor", emission);
+            m.SetColor("_EmissionColor", HdrForShader(emission));
+        }
+
+        /// <summary>
+        /// Emission colours in this project are written as "colour × intensity" (e.g. orange × 2.2).
+        /// In linear colour space Unity converts the whole value from gamma, which would turn 2.2
+        /// into 5.7. Convert only the colour part, like the editor's HDR colour picker does.
+        /// </summary>
+        public static Color HdrForShader(Color e)
+        {
+            if (QualitySettings.activeColorSpace != ColorSpace.Linear) return e;
+            float k = Mathf.Max(1f, Mathf.Max(e.r, Mathf.Max(e.g, e.b)));
+            var lin = (new Color(e.r / k, e.g / k, e.b / k, 1f)).linear * k;
+            // Material.SetColor converts gamma -> linear, so hand it the gamma form of what we want
+            return new Color(Mathf.LinearToGammaSpace(lin.r), Mathf.LinearToGammaSpace(lin.g), Mathf.LinearToGammaSpace(lin.b), e.a);
         }
 
         private static void SetSmooth(Material m, float s)
@@ -209,7 +320,13 @@ namespace Nachtwache.Game.View
             t.SetPixels32(px);
             t.Apply(true, true);
             TexCache[name] = t;
-            if (Relief.TryGetValue(name, out float relief)) NormalCache[t] = MakeNormalMap(name + "_n", px, size, relief);
+            TexKind[t] = name;
+            AverageColor[t] = Average(px);
+            if (Relief.TryGetValue(name, out float relief))
+            {
+                NormalCache[t] = MakeNormalMap(name + "_n", px, size, relief);
+                MaskCache[t] = MakeMask(name + "_m", px, size);
+            }
             return t;
         }
 
@@ -218,6 +335,50 @@ namespace Nachtwache.Game.View
         /// wrapping at the edges so the result tiles too). Packed so that both Unity decoders work:
         /// RGB = xyz for platforms without DXT5nm, and A = 1 so the "x in alpha" path reads x from R.
         /// </summary>
+        private static Color Average(Color32[] px)
+        {
+            double r = 0, g = 0, b = 0;
+            foreach (var p in px) { r += p.r; g += p.g; b += p.b; }
+            double n = px.Length * 255.0;
+            return new Color((float)(r / n), (float)(g / n), (float)(b / n), 1f);
+        }
+
+        /// <summary>
+        /// PBR mask for a procedural texture, laid out for the Standard shader: R = metallic (0),
+        /// G = ambient occlusion (crevices that sit lower than their surroundings get darker),
+        /// A = smoothness (dark grooves, dirt and mortar are rougher than the worn tops).
+        /// </summary>
+        private static Texture2D MakeMask(string name, Color32[] src, int size)
+        {
+            var h = new float[size * size];
+            for (int i = 0; i < h.Length; i++)
+                h[i] = (src[i].r * 0.299f + src[i].g * 0.587f + src[i].b * 0.114f) / 255f;
+            var fine = (float[])h.Clone();
+            BoxBlur(fine, size, 1);
+            var wide = (float[])h.Clone();
+            BoxBlur(wide, size, 4);
+            BoxBlur(wide, size, 4);
+            float min = 1f, max = 0f;
+            foreach (var v in fine) { if (v < min) min = v; if (v > max) max = v; }
+            float range = Mathf.Max(0.05f, max - min);
+            var px = new Color32[size * size];
+            for (int i = 0; i < px.Length; i++)
+            {
+                float cavity = Mathf.Clamp01((wide[i] - fine[i]) * 4f);
+                float ao = Mathf.Clamp(1f - cavity, 0.35f, 1f);
+                float height = (fine[i] - min) / range;
+                float smooth = Mathf.Lerp(0.45f, 1f, height) * Mathf.Lerp(1f, 0.6f, cavity);
+                px[i] = new Color32(0, (byte)(ao * 255f), 0, (byte)(Mathf.Clamp01(smooth) * 255f));
+            }
+            var t = new Texture2D(size, size, TextureFormat.RGBA32, true, true)
+            {
+                name = name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4,
+            };
+            t.SetPixels32(px);
+            t.Apply(true, true);
+            return t;
+        }
+
         private static void BoxBlur(float[] h, int size, int r)
         {
             var tmp = new float[h.Length];

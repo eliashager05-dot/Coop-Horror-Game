@@ -74,7 +74,7 @@ namespace Nachtwache.Game.UI
         {
             AudioListener.volume = MasterVolume;
             QualitySettings.shadows = ShadowQuality == 0 ? UnityEngine.ShadowQuality.Disable : UnityEngine.ShadowQuality.All;
-            QualitySettings.shadowResolution = ShadowQuality >= 2 ? ShadowResolution.High : ShadowResolution.Low;
+            QualitySettings.shadowResolution = ShadowQuality >= 2 ? ShadowResolution.VeryHigh : ShadowResolution.Medium;
             QualitySettings.shadowDistance = 30f;
             // the quality slider also smooths jagged edges (MSAA) and keeps floors sharp at
             // grazing angles (anisotropic filtering)
