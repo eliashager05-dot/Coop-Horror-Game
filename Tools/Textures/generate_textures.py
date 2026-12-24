@@ -255,11 +255,11 @@ def bricks(name="Bricks", metres=2.0, seed=300):
     salt = step(0.66, 0.92, u01(noise(seed + 17, 2, 50, 1.9))) * u01(noise(seed + 18, 20, 300, 1))
     damp = step(0.48, 0.95, u01(noise(seed + 19, 1, 120, 2.0)))
     c = mix(c, srgb(0.86, 0.85, 0.82), salt * 0.5)
-    c = c * (1 - 0.24 * damp[..., None])
-    c = mix(c, srgb(0.27, 0.30, 0.20), damp * (1 - body) * 0.45)
-    h = body * 6.5 * (0.72 + 0.28 * soft) + pick(seed + 20, ids, -1.6, 1.6) * body - pits * 1.1 + grit * 0.22 \
+    c = c * (1 - 0.08 * damp[..., None])
+    c = mix(c, srgb(0.27, 0.30, 0.20), damp * (1 - body) * 0.2)
+    h = body * 10.0 * (0.72 + 0.28 * soft) + pick(seed + 20, ids, -1.6, 1.6) * body - pits * 1.1 + grit * 0.22 \
         + (1 - body) * noise(seed + 21, 15, 200) * 0.6
-    rough = 0.88 - 0.36 * damp - 0.04 * body + 0.05 * pits
+    rough = 0.88 - 0.24 * damp - 0.04 * body + 0.05 * pits
     return save(name, metres, h, c, rough)
 
 

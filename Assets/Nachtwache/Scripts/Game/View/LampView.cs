@@ -109,7 +109,7 @@ namespace Nachtwache.Game.View
             // bright enough to pass the bloom threshold (ScreenFx) so the bulbs get a halo
             v._bulbColor *= 2.4f;
             if (v._bulb != null) v._bulb.SetColor("_EmissionColor", Gfx.HdrForShader(v._bulbColor));
-            v._base *= 1.2f;
+            v._base *= 1.08f;
             range *= 1.3f;
             var lgo = new GameObject("light");
             lgo.transform.SetParent(go.transform, false);

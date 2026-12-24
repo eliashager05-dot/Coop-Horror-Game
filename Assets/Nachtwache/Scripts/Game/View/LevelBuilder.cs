@@ -23,7 +23,7 @@ namespace Nachtwache.Game.View
         public readonly List<Light> WindowLights = new List<Light>();
 
         // shared materials
-        private Material _wood, _darkWood, _stoneWall, _roughStone, _plaster, _atticWood, _vault, _stairMat, _ground, _window, _windowFrame, _trimWood;
+        private Material _wood, _darkWood, _stoneWall, _roughStone, _plaster, _atticWood, _vault, _stairMat, _ground, _window, _windowFrame, _trimWood, _ceiling;
         private readonly Dictionary<string, Material> _floorByTheme = new Dictionary<string, Material>();
         private readonly Dictionary<string, Material> _wallByTheme = new Dictionary<string, Material>();
 
@@ -57,6 +57,7 @@ namespace Nachtwache.Game.View
             _stoneWall = Gfx.Lit("stone_wall", new Color(0.72f, 0.68f, 0.64f), brick, 0.05f);
             _roughStone = Gfx.Lit("rough_stone", new Color(0.56f, 0.54f, 0.51f), Gfx.RoughStone(), 0.12f);
             _plaster = Gfx.Lit("plaster", new Color(0.55f, 0.53f, 0.5f), Gfx.Plaster(), 0.02f);
+            _ceiling = Gfx.Lit("ceiling", new Color(0.42f, 0.4f, 0.37f), Gfx.Plaster(), 0.02f);
             _vault = Gfx.Lit("vault", new Color(0.46f, 0.45f, 0.43f), Gfx.RoughStone(), 0.05f);
             _stairMat = Gfx.Lit("stairs", new Color(0.62f, 0.50f, 0.42f), Gfx.Wood(), 0.2f);
             _ground = Gfx.Lit("ground", new Color(0.34f, 0.34f, 0.31f), Gfx.Ground(), 0.0f);
@@ -111,7 +112,7 @@ namespace Nachtwache.Game.View
 
         private Material FloorMat(int s, int x, int z) => _floorByTheme.TryGetValue(ThemeAt(s, x, z), out var m) ? m : _wood;
         private Material WallMat(int s, int x, int z) => _wallByTheme.TryGetValue(ThemeAt(s, x, z), out var m) ? m : _plaster;
-        private Material CeilingMat(int s) => s == 0 ? _vault : s == 2 ? _atticWood : _plaster;
+        private Material CeilingMat(int s) => s == 0 ? _vault : s == 2 ? _atticWood : _ceiling;
 
         private MeshBuilder B(Material m)
         {
