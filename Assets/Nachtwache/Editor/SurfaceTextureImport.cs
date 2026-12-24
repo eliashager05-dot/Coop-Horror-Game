@@ -12,7 +12,7 @@ namespace Nachtwache.EditorTools
         private const string Folder = "Assets/Nachtwache/Resources/Nachtwache/Surfaces/";
 
         // raise this when the settings below change: Unity then imports the textures again
-        public override uint GetVersion() => 1;
+        public override uint GetVersion() => 2;
 
         private void OnPreprocessTexture()
         {
@@ -21,6 +21,8 @@ namespace Nachtwache.EditorTools
             string name = System.IO.Path.GetFileNameWithoutExtension(assetPath);
             bool normal = name.EndsWith("_Normal"), mask = name.EndsWith("_Mask");
             t.textureType = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
+            // must be said explicitly: imported as a cube map, Resources.Load<Texture2D> finds nothing
+            t.textureShape = TextureImporterShape.Texture2D;
             t.sRGBTexture = !normal && !mask;
             t.alphaSource = mask ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None;
             t.alphaIsTransparency = false;
