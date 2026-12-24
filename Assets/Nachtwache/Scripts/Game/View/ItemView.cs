@@ -40,7 +40,7 @@ namespace Nachtwache.Game.View
             Color c = Gfx.Hex(info?.Color, Color.white);
             _glintColor = c * 0.35f;
             _glint = Gfx.GlowInstance("item_glint", c * 0.6f, _glintColor);
-            var metal = Gfx.Lit("item_metal", c * 0.8f, null, 1f, 0.75f);
+            var metal = Gfx.Lit("item_metal", c * 0.8f, null, 0.75f);
             switch (info?.Kind)
             {
                 case ItemKind.Key:
@@ -51,7 +51,7 @@ namespace Nachtwache.Game.View
                     _model.localRotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
                     break;
                 case ItemKind.Fuse:
-                    Shapes.Cyl(_model, Gfx.Lit("ceramic", new Color(0.85f, 0.82f, 0.75f), null, 1f, 0.5f), new Vector3(0, 0.03f, 0), 0.06f, 0.1f, new Vector3(0, 0, 90));
+                    Shapes.Cyl(_model, Gfx.Lit("ceramic", new Color(0.85f, 0.82f, 0.75f), null, 0.5f), new Vector3(0, 0.03f, 0), 0.06f, 0.1f, new Vector3(0, 0, 90));
                     Shapes.Cyl(_model, _glint, new Vector3(-0.06f, 0.03f, 0), 0.065f, 0.02f, new Vector3(0, 0, 90));
                     Shapes.Cyl(_model, _glint, new Vector3(0.06f, 0.03f, 0), 0.065f, 0.02f, new Vector3(0, 0, 90));
                     break;
@@ -70,11 +70,11 @@ namespace Nachtwache.Game.View
                     l.shadows = LightShadows.None;
                     break;
                 case ItemKind.Battery:
-                    Shapes.Cyl(_model, Gfx.Lit("battery", new Color(0.12f, 0.12f, 0.12f), null, 1f, 0.5f), new Vector3(0, 0.025f, 0), 0.05f, 0.14f, new Vector3(0, 0, 90));
+                    Shapes.Cyl(_model, Gfx.Lit("battery", new Color(0.12f, 0.12f, 0.12f), null, 0.5f), new Vector3(0, 0.025f, 0), 0.05f, 0.14f, new Vector3(0, 0, 90));
                     Shapes.Cyl(_model, _glint, new Vector3(0.05f, 0.025f, 0), 0.052f, 0.05f, new Vector3(0, 0, 90));
                     break;
                 case ItemKind.Salt:
-                    Shapes.Cyl(_model, Gfx.Lit("jar", new Color(0.5f, 0.55f, 0.55f), null, 1f, 0.9f), Vector3.zero, 0.12f, 0.16f);
+                    Shapes.Cyl(_model, Gfx.Lit("jar", new Color(0.5f, 0.55f, 0.55f), null, 0.9f), Vector3.zero, 0.12f, 0.16f);
                     Shapes.Cyl(_model, _glint, new Vector3(0, 0.005f, 0), 0.1f, 0.12f);
                     Shapes.Cyl(_model, Gfx.Lit("cork", new Color(0.5f, 0.38f, 0.25f)), new Vector3(0, 0.16f, 0), 0.08f, 0.04f);
                     break;
@@ -88,7 +88,7 @@ namespace Nachtwache.Game.View
         {
             // slow pulse of the glint
             float p = 0.6f + 0.4f * Mathf.Sin(Time.time * 2.2f + _phase);
-            _glint.SetColor("_EmissionColor", _glintColor * p);
+            _glint.SetColor("_EmissionColor", Gfx.HdrForShader(_glintColor * p));
             if (Items.IsFragment(Item?.Type)) _model.localRotation = Quaternion.Euler(0, Time.time * 25f, 0);
         }
     }
@@ -108,7 +108,7 @@ namespace Nachtwache.Game.View
             var mat = n.Symbol != null
                 ? Gfx.GlowInstance("note_symbol", new Color(0.85f, 0.8f, 0.68f), new Color(0.12f, 0.1f, 0.06f))
                 : Gfx.GlowInstance("note", new Color(0.8f, 0.76f, 0.65f), new Color(0.06f, 0.05f, 0.03f));
-            mat.mainTexture = Gfx.Paper();
+            mat.mainTexture = Gfx.Paper().Color;
             Shapes.Part(go.transform, Shapes.QuadMesh, mat, Vector3.zero, new Vector3(0.21f, 0.28f, 1f), Vector3.zero, "paper");
             var v = go.AddComponent<NoteView>();
             v.Note = n;

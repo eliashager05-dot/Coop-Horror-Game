@@ -10,7 +10,7 @@
 | **Eigenes Binärprotokoll über NGO-„Named Messages“** | Netcode for GameObjects (NGO) dient nur als zuverlässiger/unzuverlässiger UDP-Transport. Es gibt keine NetworkObjects/Prefabs, die im Editor verdrahtet werden müssten – das Projekt funktioniert ohne händisch erstellte Szenen. Das Protokoll ist versioniert (`GameConst.ProtocolVersion`) und lehnt fehlerhafte Pakete ab (Längenlimits, NaN-/Inf-Prüfung). |
 | **Client-Vorhersage mit identischem Code** | Der lokale Spieler bewegt sich sofort (`Movement.Step` + `MapData`-Kollision). Der Host prüft mit derselben Kollision und denselben Geschwindigkeitsgrenzen und schickt bei Abweichung ein `CorrectMsg`. |
 | **Gitterbasierte Welt (1 Zelle = 1 m)** | Kollision, Sichtlinie (DDA), Navigation (A*/Dijkstra) und Level-Geometrie entstehen aus einer ASCII-Karte. Ein neues Level = neue `MapDef`. Unity-Physik wird nicht benötigt. |
-| **Prozedurale Inhalte** | Meshes, Texturen, Klänge und Musik werden zur Laufzeit erzeugt. Keine Lizenzfragen, kleines Repository, keine Binär-Assets. |
+| **Prozedurale Inhalte** | Meshes, Klänge und Musik werden zur Laufzeit erzeugt. Die Oberflächen-Texturen erzeugt `Tools/Textures/generate_textures.py` vorab (rund 30 MB unter `Resources/Nachtwache/Surfaces`, Importeinstellungen: `SurfaceTextureImport`). Keine Lizenzfragen. Mesh-UVs sind in Metern. |
 | **IMGUI für die Oberfläche** | Kommt ohne Prefabs/Canvas-Setup aus und ist vollständig im Code. Für ein späteres Polishing kann sie gegen UI Toolkit/uGUI getauscht werden, ohne den Kern zu berühren. |
 
 ## Datenfluss

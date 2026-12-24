@@ -3,8 +3,9 @@ using UnityEngine;
 namespace Nachtwache.Game.View
 {
     /// <summary>
-    /// Image effect on the player camera (Built-in pipeline): bloom around lamps and glowing
-    /// things, grain, vignette, chromatic fringes and a cold, desaturated grade
+    /// Image effect on the player camera (Built-in pipeline): ambient occlusion, exposure and
+    /// filmic tone mapping, bloom around lamps and glowing things, grain, vignette, chromatic
+    /// fringes and a cold, desaturated grade
     /// (see Resources/Nachtwache/ScreenFx.shader).
     /// <see cref="Fear"/> is driven by the game (Hollow nearby / hunting) and intensifies it.
     /// </summary>
@@ -33,7 +34,22 @@ namespace Nachtwache.Game.View
         private static readonly int ThresholdId = Shader.PropertyToID("_Threshold");
         private static readonly int KneeId = Shader.PropertyToID("_Knee");
 
-        private const int PassFinal = 0, PassPrefilter = 1, PassDown = 2, PassUp = 3;
+        private static readonly int ExposureId = Shader.PropertyToID("_Exposure");
+        private static readonly int AOAmountId = Shader.PropertyToID("_AOAmount");
+        private static readonly int AOTexId = Shader.PropertyToID("_AOTex");
+        private static readonly int AORadiusId = Shader.PropertyToID("_AORadius");
+        private static readonly int AOIntensityId = Shader.PropertyToID("_AOIntensity");
+        private static readonly int AOFadeId = Shader.PropertyToID("_AOFade");
+        private static readonly int AOSizeId = Shader.PropertyToID("_AOSize");
+        private static readonly int BlurDirId = Shader.PropertyToID("_BlurDir");
+
+        /// <summary>Overall brightness before the tone curve (linear colour space only).</summary>
+        public float Exposure = 1.3f;
+        /// <summary>Ambient occlusion on/off (needs the camera's depth+normals pass).</summary>
+        public bool AmbientOcclusion = true;
+
+        private const int PassFinal = 0, PassPrefilter = 1, PassDown = 2, PassUp = 3, PassAO = 4, PassAOBlur = 5;
+        private Camera _cam;
         private const int MaxBloomLevels = 6;
         private readonly RenderTexture[] _down = new RenderTexture[MaxBloomLevels];
         private readonly RenderTexture[] _up = new RenderTexture[MaxBloomLevels];
@@ -48,6 +64,18 @@ namespace Nachtwache.Game.View
                 return;
             }
             _mat = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            _cam = GetComponent<Camera>();
+        }
+
+        private void OnEnable()
+        {
+            if (_cam == null) _cam = GetComponent<Camera>();
+            if (_cam != null && AmbientOcclusion) _cam.depthTextureMode |= DepthTextureMode.DepthNormals;
+        }
+
+        private void OnDisable()
+        {
+            if (_cam != null) _cam.depthTextureMode &= ~DepthTextureMode.DepthNormals;
         }
 
         private void OnDestroy()
@@ -70,17 +98,23 @@ namespace Nachtwache.Game.View
             float beat = (t * 1.15f) % 1f;
             float pulse = Mathf.Exp(-beat * 18f) + 0.6f * Mathf.Exp(-Mathf.Abs(beat - 0.22f) * 18f);
 
-            _mat.SetFloat(GrainId, 0.085f);
+            _mat.SetFloat(GrainId, 0.05f);
             _mat.SetFloat(VignetteId, 1.35f);
-            _mat.SetFloat(AberrationId, 0.022f);
+            _mat.SetFloat(AberrationId, 0.006f);
             _mat.SetFloat(DesatId, 0.32f);
             _mat.SetFloat(ContrastId, 1.12f);
             _mat.SetFloat(LiftId, 0.018f);
             _mat.SetFloat(SeedId, seed);
             _mat.SetFloat(FearId, _fearShown);
             _mat.SetFloat(PulseId, pulse);
-            _mat.SetColor(ShadowTintId, new Color(0.86f, 0.97f, 1.05f));
-            _mat.SetColor(HighTintId, new Color(1.06f, 1.0f, 0.9f));
+            // vectors, not colours: the grade works on display values and must not be converted
+            _mat.SetVector(ShadowTintId, new Vector4(0.86f, 0.97f, 1.05f, 1f));
+            _mat.SetVector(HighTintId, new Vector4(1.06f, 1.0f, 0.9f, 1f));
+            _mat.SetFloat(ExposureId, Exposure);
+
+            var ao = AmbientOcclusion ? BuildAO(src) : null;
+            _mat.SetTexture(AOTexId, ao != null ? (Texture)ao : Texture2D.whiteTexture);
+            _mat.SetFloat(AOAmountId, ao != null ? 1f : 0f);
 
             var bloom = BuildBloom(src, out int levels);
             if (bloom != null)
@@ -96,6 +130,36 @@ namespace Nachtwache.Game.View
             }
             Graphics.Blit(src, dst, _mat, PassFinal);
             ReleaseBloom();
+            if (ao != null) RenderTexture.ReleaseTemporary(ao);
+        }
+
+        /// <summary>
+        /// Contact shadows: corners, the gap under furniture, where a wall meets the floor. Estimated
+        /// at half resolution from the depth+normals texture, then blurred without crossing edges.
+        /// </summary>
+        private RenderTexture BuildAO(RenderTexture src)
+        {
+            if (_cam == null || (_cam.depthTextureMode & DepthTextureMode.DepthNormals) == 0)
+            {
+                if (_cam != null) _cam.depthTextureMode |= DepthTextureMode.DepthNormals; // from next frame
+                return null;
+            }
+            int w = Mathf.Max(16, src.width / 2), h = Mathf.Max(16, src.height / 2);
+            var fmt = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.R8) ? RenderTextureFormat.R8 : RenderTextureFormat.ARGB32;
+            var a = RenderTexture.GetTemporary(w, h, 0, fmt, RenderTextureReadWrite.Linear);
+            var b = RenderTexture.GetTemporary(w, h, 0, fmt, RenderTextureReadWrite.Linear);
+            a.filterMode = b.filterMode = FilterMode.Bilinear;
+            _mat.SetFloat(AORadiusId, 0.45f);
+            _mat.SetFloat(AOIntensityId, 1.1f);
+            _mat.SetFloat(AOFadeId, 22f);
+            _mat.SetVector(AOSizeId, new Vector4(w, h, 0, 0));
+            Graphics.Blit(src, a, _mat, PassAO);
+            _mat.SetVector(BlurDirId, new Vector4(1f / w, 0, 0, 0));
+            Graphics.Blit(a, b, _mat, PassAOBlur);
+            _mat.SetVector(BlurDirId, new Vector4(0, 1f / h, 0, 0));
+            Graphics.Blit(b, a, _mat, PassAOBlur);
+            RenderTexture.ReleaseTemporary(b);
+            return a;
         }
 
         /// <summary>
@@ -111,8 +175,9 @@ namespace Nachtwache.Game.View
             var fmt = src.format;
             // high enough that the flashlight's shiny highlights on skin or cloth right in front of
             // the player do not glow; lamps and other emissive parts are made bright enough to pass it
-            _mat.SetFloat(ThresholdId, 2.0f);
-            _mat.SetFloat(KneeId, 0.4f);
+            bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+            _mat.SetFloat(ThresholdId, linear ? 4.0f : 2.0f);
+            _mat.SetFloat(KneeId, linear ? 1.0f : 0.4f);
 
             for (int i = 0; i < MaxBloomLevels && w >= 8 && h >= 8; i++)
             {

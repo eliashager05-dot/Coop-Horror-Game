@@ -37,9 +37,9 @@ namespace Nachtwache.Game.View
 
         private void Build(MapData map)
         {
-            var wood = Gfx.Lit("door_wood", new Color(0.3f, 0.2f, 0.14f), Gfx.Wood(), 1f, 0.25f);
-            var brass = Gfx.Lit("brass", new Color(0.75f, 0.58f, 0.3f), null, 1f, 0.7f);
-            var iron = Gfx.Lit("iron", new Color(0.22f, 0.22f, 0.23f), Gfx.Metal(), 1f, 0.45f);
+            var wood = Gfx.Lit("door_wood", new Color(0.50f, 0.37f, 0.30f), Gfx.Wood(), 0.25f);
+            var brass = Gfx.Lit("brass", new Color(0.88f, 0.66f, 0.34f), Gfx.Brass(), 0.7f);
+            var iron = Gfx.Lit("iron", new Color(0.42f, 0.42f, 0.44f), Gfx.Metal(), 0.45f);
             switch (Door.Style)
             {
                 case "gate":
@@ -58,7 +58,7 @@ namespace Nachtwache.Game.View
                 {
                     _moving = new GameObject("shelf").transform;
                     _moving.SetParent(transform, false);
-                    var shelfWood = Gfx.Lit("shelf_wood", new Color(0.28f, 0.19f, 0.13f), Gfx.Wood(), 1f, 0.15f);
+                    var shelfWood = Gfx.Lit("shelf_wood", new Color(0.46f, 0.34f, 0.27f), Gfx.Wood(), 0.15f);
                     Shapes.Box(_moving, shelfWood, new Vector3(0, 0, 0.1f), new Vector3(0.98f, 2.28f, 0.5f));
                     AddBooks(_moving, 0.98f, 2.28f, -0.16f, 5);
                     AddBooks(_moving, 0.98f, 2.28f, 0.36f, 5, true);
@@ -70,10 +70,10 @@ namespace Nachtwache.Game.View
                 {
                     _moving = new GameObject("panel").transform;
                     _moving.SetParent(transform, false);
-                    var panel = Gfx.Lit("panel_wood", new Color(0.36f, 0.25f, 0.18f), Gfx.Wood(), 1f, 0.2f);
+                    var panel = Gfx.Lit("panel_wood", new Color(0.58f, 0.44f, 0.35f), Gfx.Wood(), 0.2f);
                     Shapes.Box(_moving, panel, new Vector3(0, 0, 0), new Vector3(0.98f, 2.28f, 0.12f));
                     for (int i = 0; i < 2; i++)
-                        Shapes.Box(_moving, Gfx.Lit("panel_trim", new Color(0.25f, 0.17f, 0.12f)), new Vector3(0, 0.2f + i * 1.05f, -0.07f), new Vector3(0.8f, 0.9f, 0.03f));
+                        Shapes.Box(_moving, Gfx.Lit("panel_trim", new Color(0.42f, 0.31f, 0.25f), Gfx.Wood(), 0.2f), new Vector3(0, 0.2f + i * 1.05f, -0.07f), new Vector3(0.8f, 0.9f, 0.03f));
                     _closedPos = Vector3.zero;
                     _openPos = new Vector3(-0.95f, 0, 0);
                     break;
@@ -87,7 +87,7 @@ namespace Nachtwache.Game.View
                     float side = leftHalf ? -1 : 1;
                     hinge.localPosition = new Vector3(side * 0.48f, 0, 0);
                     _moving = hinge;
-                    var leaf = Gfx.Lit("portal_wood", new Color(0.22f, 0.15f, 0.11f), Gfx.Wood(), 1f, 0.2f);
+                    var leaf = Gfx.Lit("portal_wood", new Color(0.40f, 0.30f, 0.24f), Gfx.Wood(), 0.2f);
                     Shapes.Box(hinge, leaf, new Vector3(-side * 0.48f, 0, 0), new Vector3(0.96f, 2.85f, 0.12f));
                     for (int i = 0; i < 3; i++)
                         Shapes.Box(hinge, iron, new Vector3(-side * 0.48f, 0.3f + i * 1.0f, -0.07f), new Vector3(0.9f, 0.08f, 0.03f));
@@ -132,7 +132,7 @@ namespace Nachtwache.Game.View
                 {
                     float bw = 0.04f + (float)rnd.NextDouble() * 0.05f;
                     float bh = 0.25f + (float)rnd.NextDouble() * 0.12f;
-                    var m = Gfx.Lit("book" + rnd.Next(cols.Length), cols[rnd.Next(cols.Length)], null, 1f, 0.15f);
+                    var m = Gfx.Lit("book" + rnd.Next(cols.Length), cols[rnd.Next(cols.Length)] * 1.25f, Gfx.BookCloth(), 0.35f);
                     Shapes.Box(parent, m, new Vector3(x + bw / 2f, y, back ? z : z), new Vector3(bw, bh, 0.2f)).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     x += bw + 0.005f;
                 }

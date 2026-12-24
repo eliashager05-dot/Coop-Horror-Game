@@ -42,14 +42,14 @@ namespace Nachtwache.Game.View
 
         private void Build()
         {
-            var porcelain = Gfx.Lit("doll_porcelain", new Color(0.86f, 0.83f, 0.78f), null, 1f, 0.82f);
-            var crack = Gfx.Lit("doll_crack", new Color(0.08f, 0.06f, 0.05f), null, 1f, 0.2f);
-            var eye = Gfx.Lit("doll_eye", new Color(0.02f, 0.02f, 0.025f), null, 1f, 0.95f);
-            var hole = Gfx.Lit("doll_hole", Color.black, null, 1f, 0f);
-            var lips = Gfx.Lit("doll_lips", new Color(0.45f, 0.08f, 0.08f), null, 1f, 0.6f);
-            var cheek = Gfx.Lit("doll_cheek", new Color(0.8f, 0.55f, 0.52f), null, 1f, 0.7f);
-            var gown = Gfx.Lit("doll_gown", new Color(0.62f, 0.58f, 0.47f), Gfx.Fabric(), 2.5f, 0.03f);
-            var hair = Gfx.Lit("doll_hair", new Color(0.12f, 0.08f, 0.05f), Gfx.Fabric(), 4f, 0.15f);
+            var porcelain = Gfx.Lit("doll_porcelain", new Color(0.72f, 0.69f, 0.64f), Gfx.Porcelain(), 0.35f);
+            var crack = Gfx.Lit("doll_crack", new Color(0.08f, 0.06f, 0.05f), null, 0.2f);
+            var eye = Gfx.Lit("doll_eye", new Color(0.02f, 0.02f, 0.025f), null, 0.95f);
+            var hole = Gfx.Lit("doll_hole", Color.black, null, 0f);
+            var lips = Gfx.Lit("doll_lips", new Color(0.45f, 0.08f, 0.08f), null, 0.6f);
+            var cheek = Gfx.Lit("doll_cheek", new Color(0.62f, 0.42f, 0.4f), null, 0.7f);
+            var gown = Gfx.Lit("doll_gown", new Color(0.62f, 0.57f, 0.46f), Gfx.Fabric(), 0.03f);
+            var hair = Gfx.Lit("doll_hair", new Color(0.17f, 0.115f, 0.075f), Gfx.Hair(), 0.15f);
 
             _model = Node(transform, "model", Vector3.zero);
             _body = Node(_model, "body", Vector3.zero);

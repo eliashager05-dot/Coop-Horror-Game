@@ -23,7 +23,7 @@ namespace Nachtwache.Game.View
         public readonly List<Light> WindowLights = new List<Light>();
 
         // shared materials
-        private Material _wood, _darkWood, _stoneWall, _roughStone, _plaster, _atticWood, _vault, _stairMat, _ground, _window, _windowFrame;
+        private Material _wood, _darkWood, _stoneWall, _roughStone, _plaster, _atticWood, _vault, _stairMat, _ground, _window, _windowFrame, _trimWood, _ceiling;
         private readonly Dictionary<string, Material> _floorByTheme = new Dictionary<string, Material>();
         private readonly Dictionary<string, Material> _wallByTheme = new Dictionary<string, Material>();
 
@@ -49,45 +49,49 @@ namespace Nachtwache.Game.View
         private void CreateMaterials()
         {
             var boards = Gfx.FloorBoards();
-            var stone = Gfx.Stone();
-            _wood = Gfx.Lit("floor_wood", new Color(0.55f, 0.42f, 0.32f), boards, 0.5f, 0.18f);
-            _darkWood = Gfx.Lit("floor_darkwood", new Color(0.36f, 0.26f, 0.2f), boards, 0.5f, 0.22f);
-            _atticWood = Gfx.Lit("attic_wood", new Color(0.5f, 0.42f, 0.34f), boards, 0.45f, 0.05f);
-            _stoneWall = Gfx.Lit("stone_wall", new Color(0.52f, 0.5f, 0.47f), stone, 0.5f, 0.05f);
-            _roughStone = Gfx.Lit("rough_stone", new Color(0.42f, 0.4f, 0.38f), Gfx.RoughStone(), 0.35f, 0.12f);
-            _plaster = Gfx.Lit("plaster", new Color(0.55f, 0.53f, 0.5f), Gfx.Plaster(), 0.5f, 0.02f);
-            _vault = Gfx.Lit("vault", new Color(0.33f, 0.32f, 0.31f), Gfx.RoughStone(), 0.3f, 0.05f);
-            _stairMat = Gfx.Lit("stairs", new Color(0.4f, 0.3f, 0.23f), Gfx.Wood(), 1f, 0.2f);
-            _ground = Gfx.Lit("ground", new Color(0.14f, 0.15f, 0.12f), Gfx.RoughStone(), 0.15f, 0.0f);
+            var brick = Gfx.Bricks();
+            var slabs = Gfx.Flagstones();
+            _wood = Gfx.Lit("floor_wood", new Color(0.80f, 0.70f, 0.62f), boards, 0.18f);
+            _darkWood = Gfx.Lit("floor_darkwood", new Color(0.56f, 0.44f, 0.38f), boards, 0.22f);
+            _atticWood = Gfx.Lit("attic_wood", new Color(0.72f, 0.68f, 0.64f), boards, 0.05f);
+            _stoneWall = Gfx.Lit("stone_wall", new Color(0.72f, 0.68f, 0.64f), brick, 0.05f);
+            _roughStone = Gfx.Lit("rough_stone", new Color(0.56f, 0.54f, 0.51f), Gfx.RoughStone(), 0.12f);
+            _plaster = Gfx.Lit("plaster", new Color(0.55f, 0.53f, 0.5f), Gfx.Plaster(), 0.02f);
+            _ceiling = Gfx.Lit("ceiling", new Color(0.42f, 0.4f, 0.37f), Gfx.Plaster(), 0.02f);
+            _vault = Gfx.Lit("vault", new Color(0.46f, 0.45f, 0.43f), Gfx.RoughStone(), 0.05f);
+            _stairMat = Gfx.Lit("stairs", new Color(0.62f, 0.50f, 0.42f), Gfx.Wood(), 0.2f);
+            _ground = Gfx.Lit("ground", new Color(0.34f, 0.34f, 0.31f), Gfx.Ground(), 0.0f);
             _window = Gfx.Glow("window", new Color(0.02f, 0.03f, 0.05f), new Color(0.05f, 0.09f, 0.16f));
-            _windowFrame = Gfx.Lit("window_frame", new Color(0.22f, 0.16f, 0.12f), Gfx.Wood(), 1f, 0.1f);
+            _windowFrame = Gfx.Lit("window_frame", new Color(0.40f, 0.32f, 0.27f), Gfx.Wood(), 0.1f);
+
+            _trimWood = Gfx.Lit("trim_wood", new Color(0.44f, 0.33f, 0.27f), Gfx.Wood(), 0.22f);
 
             var tiles = Gfx.Tiles();
-            _floorByTheme["kitchen"] = Gfx.Lit("floor_tiles", new Color(0.6f, 0.58f, 0.55f), tiles, 0.6f, 0.3f);
+            _floorByTheme["kitchen"] = Gfx.Lit("floor_tiles", new Color(0.74f, 0.72f, 0.68f), tiles, 0.3f);
             _floorByTheme["pantry"] = _floorByTheme["kitchen"];
-            _floorByTheme["entrance"] = Gfx.Lit("floor_marble", new Color(0.5f, 0.48f, 0.46f), tiles, 0.35f, 0.45f);
+            _floorByTheme["entrance"] = Gfx.Lit("floor_marble", new Color(0.70f, 0.67f, 0.63f), tiles, 0.45f);
             _floorByTheme["library"] = _darkWood;
             _floorByTheme["living"] = _darkWood;
             _floorByTheme["dining"] = _darkWood;
             _floorByTheme["hall"] = _wood;
             _floorByTheme["bedroom"] = _wood;
             _floorByTheme["bedroom2"] = _wood;
-            _floorByTheme["hidden"] = _stoneWall;
-            _floorByTheme["passage"] = _stoneWall;
-            _floorByTheme["cellar"] = Gfx.Lit("floor_stone", new Color(0.42f, 0.4f, 0.37f), stone, 0.6f, 0.15f);
+            _floorByTheme["cellar"] = Gfx.Lit("floor_stone", new Color(0.58f, 0.55f, 0.51f), slabs, 0.25f);
             _floorByTheme["crypt"] = _floorByTheme["cellar"];
-            _floorByTheme["ritual"] = Gfx.Lit("floor_ritual", new Color(0.36f, 0.3f, 0.28f), stone, 0.6f, 0.2f);
+            _floorByTheme["hidden"] = _floorByTheme["cellar"];
+            _floorByTheme["passage"] = _floorByTheme["cellar"];
+            _floorByTheme["ritual"] = Gfx.Lit("floor_ritual", new Color(0.50f, 0.42f, 0.39f), slabs, 0.3f);
             _floorByTheme["attic"] = _atticWood;
             _floorByTheme["nursery"] = _wood;
 
             var paper = Gfx.Wallpaper();
-            _wallByTheme["library"] = Gfx.Lit("wp_library", new Color(0.24f, 0.33f, 0.26f), paper, 0.7f);
-            _wallByTheme["living"] = Gfx.Lit("wp_living", new Color(0.42f, 0.2f, 0.18f), paper, 0.7f);
-            _wallByTheme["dining"] = Gfx.Lit("wp_dining", new Color(0.24f, 0.28f, 0.36f), paper, 0.7f);
-            _wallByTheme["bedroom"] = Gfx.Lit("wp_bedroom", new Color(0.38f, 0.28f, 0.36f), paper, 0.7f);
-            _wallByTheme["bedroom2"] = Gfx.Lit("wp_guest", new Color(0.36f, 0.36f, 0.24f), paper, 0.7f);
-            _wallByTheme["hall"] = Gfx.Lit("wp_hall", new Color(0.45f, 0.4f, 0.3f), paper, 0.7f);
-            _wallByTheme["entrance"] = Gfx.Lit("wp_entrance", new Color(0.38f, 0.32f, 0.26f), paper, 0.7f);
+            _wallByTheme["library"] = Gfx.Lit("wp_library", new Color(0.24f, 0.33f, 0.26f), paper);
+            _wallByTheme["living"] = Gfx.Lit("wp_living", new Color(0.42f, 0.2f, 0.18f), paper);
+            _wallByTheme["dining"] = Gfx.Lit("wp_dining", new Color(0.24f, 0.28f, 0.36f), paper);
+            _wallByTheme["bedroom"] = Gfx.Lit("wp_bedroom", new Color(0.38f, 0.28f, 0.36f), paper);
+            _wallByTheme["bedroom2"] = Gfx.Lit("wp_guest", new Color(0.36f, 0.36f, 0.24f), paper);
+            _wallByTheme["hall"] = Gfx.Lit("wp_hall", new Color(0.45f, 0.4f, 0.3f), paper);
+            _wallByTheme["entrance"] = Gfx.Lit("wp_entrance", new Color(0.38f, 0.32f, 0.26f), paper);
             _wallByTheme["kitchen"] = _plaster;
             _wallByTheme["pantry"] = _plaster;
             _wallByTheme["hidden"] = _stoneWall;
@@ -95,8 +99,8 @@ namespace Nachtwache.Game.View
             _wallByTheme["cellar"] = _stoneWall;
             _wallByTheme["ritual"] = _roughStone;
             _wallByTheme["crypt"] = _roughStone;
-            _wallByTheme["attic"] = Gfx.Lit("attic_wall", new Color(0.42f, 0.34f, 0.27f), boards, 0.5f, 0.05f);
-            _wallByTheme["nursery"] = Gfx.Lit("wp_nursery", new Color(0.45f, 0.42f, 0.38f), paper, 1f);
+            _wallByTheme["attic"] = Gfx.Lit("attic_wall", new Color(0.64f, 0.58f, 0.53f), boards, 0.05f);
+            _wallByTheme["nursery"] = Gfx.Lit("wp_nursery", new Color(0.45f, 0.42f, 0.38f), paper);
         }
 
         private string ThemeAt(int s, int x, int z)
@@ -108,7 +112,7 @@ namespace Nachtwache.Game.View
 
         private Material FloorMat(int s, int x, int z) => _floorByTheme.TryGetValue(ThemeAt(s, x, z), out var m) ? m : _wood;
         private Material WallMat(int s, int x, int z) => _wallByTheme.TryGetValue(ThemeAt(s, x, z), out var m) ? m : _plaster;
-        private Material CeilingMat(int s) => s == 0 ? _vault : s == 2 ? _atticWood : _plaster;
+        private Material CeilingMat(int s) => s == 0 ? _vault : s == 2 ? _atticWood : _ceiling;
 
         private MeshBuilder B(Material m)
         {
@@ -138,10 +142,10 @@ namespace Nachtwache.Game.View
                     }
                     var stair = k == CellKind.Stair ? _map.StairAt(x, z) : null;
                     // floor (stairs build their own steps on the lower storey; the upper storey has a hole)
-                    if (stair == null) B(FloorMat(s, x, z)).Horizontal(x, z, x + 1, z + 1, y0, true, 1f);
+                    if (stair == null) B(FloorMat(s, x, z)).Horizontal(x, z, x + 1, z + 1, y0, true);
                     // ceiling – open above stair cells that lead upward
                     bool stairUp = stair != null && stair.Lower == s;
-                    if (!stairUp && k != CellKind.Door && k != CellKind.Exit) B(CeilingMat(s)).Horizontal(x, z, x + 1, z + 1, y1, false, 0.5f);
+                    if (!stairUp && k != CellKind.Door && k != CellKind.Exit) B(CeilingMat(s)).Horizontal(x, z, x + 1, z + 1, y1, false);
                     if (k == CellKind.Door || k == CellKind.Exit) Lintel(s, x, z, y0, y1);
                 }
             if (s == 2) Rafters(s, y1);
@@ -187,18 +191,18 @@ namespace Nachtwache.Game.View
             bool wainscot = s == 1 && (theme == "library" || theme == "living" || theme == "dining" || theme == "hall" || theme == "entrance" || theme == "bedroom" || theme == "bedroom2");
             if (wainscot && bottom == y0)
             {
-                B(_darkWood).Wall(p0, p1, y0, y0 + 0.95f, n, 1f);
-                B(mat).Wall(p0, p1, y0 + 0.95f, y1, n, 0.7f);
-                Trim(_darkWood, p0, p1, n, y0 + 0.92f, y0 + 0.99f, 0.028f); // chair rail
+                B(_darkWood).Wall(p0, p1, y0, y0 + 0.95f, n, true); // upright boards
+                B(mat).Wall(p0, p1, y0 + 0.95f, y1, n);
+                Trim(_trimWood, p0, p1, n, y0 + 0.92f, y0 + 0.99f, 0.028f); // chair rail
             }
-            else B(mat).Wall(p0, p1, bottom, y1, n, 0.7f);
+            else B(mat).Wall(p0, p1, bottom, y1, n);
 
             // skirting boards and crown moulding give the rooms their edges (not in the cellar)
-            if (s >= 1 && bottom == y0) Trim(_darkWood, p0, p1, n, y0, y0 + (wainscot ? 0.16f : 0.12f), 0.022f);
+            if (s >= 1 && bottom == y0) Trim(_trimWood, p0, p1, n, y0, y0 + (wainscot ? 0.16f : 0.12f), 0.022f);
             if (s == 1)
             {
-                Trim(wainscot ? _darkWood : _plaster, p0, p1, n, y1 - 0.12f, y1, 0.03f);
-                Trim(wainscot ? _darkWood : _plaster, p0, p1, n, y1 - 0.16f, y1 - 0.12f, 0.016f);
+                Trim(wainscot ? _trimWood : _plaster, p0, p1, n, y1 - 0.12f, y1, 0.03f);
+                Trim(wainscot ? _trimWood : _plaster, p0, p1, n, y1 - 0.16f, y1 - 0.12f, 0.016f);
             }
 
             // windows on outer walls (ground floor + attic)
@@ -212,7 +216,7 @@ namespace Nachtwache.Game.View
             var along = (p1 - p0).normalized * depth;
             var a = p0 - along;
             var b = p1 + along + n * depth;
-            B(m).Box(new Vector3(Mathf.Min(a.x, b.x), ya, Mathf.Min(a.z, b.z)), new Vector3(Mathf.Max(a.x, b.x), yb, Mathf.Max(a.z, b.z)), 1f, false);
+            B(m).Box(new Vector3(Mathf.Min(a.x, b.x), ya, Mathf.Min(a.z, b.z)), new Vector3(Mathf.Max(a.x, b.x), yb, Mathf.Max(a.z, b.z)), false);
         }
 
         private static float Hash(int x, int z, int s)
@@ -262,41 +266,42 @@ namespace Nachtwache.Game.View
             var door = _map.DoorAt(s, x, z);
             bool alongZ = door != null && door.PassageAlongZ;
             float top = y0 + (door != null && door.IsExit ? 2.9f : GameConst.DoorHeight);
-            var mat = WallMat(s, alongZ ? x : x - 1, alongZ ? z - 1 : z);
+            // each side of the wall above the door continues the wallpaper of its own room
+            var near = B(WallMat(s, alongZ ? x : x - 1, alongZ ? z - 1 : z));
+            var far = B(WallMat(s, alongZ ? x : x + 1, alongZ ? z + 1 : z));
             if (top < y1)
             {
-                var b = B(mat);
-                b.Horizontal(x, z, x + 1, z + 1, top, false, 0.7f);
+                near.Horizontal(x, z, x + 1, z + 1, top, false);
                 if (alongZ)
                 {
-                    b.Wall(new Vector3(x, 0, z), new Vector3(x + 1, 0, z), top, y1, Vector3.back, 0.7f);
-                    b.Wall(new Vector3(x, 0, z + 1), new Vector3(x + 1, 0, z + 1), top, y1, Vector3.forward, 0.7f);
+                    near.Wall(new Vector3(x, 0, z), new Vector3(x + 1, 0, z), top, y1, Vector3.back);
+                    far.Wall(new Vector3(x, 0, z + 1), new Vector3(x + 1, 0, z + 1), top, y1, Vector3.forward);
                 }
                 else
                 {
-                    b.Wall(new Vector3(x, 0, z), new Vector3(x, 0, z + 1), top, y1, Vector3.left, 0.7f);
-                    b.Wall(new Vector3(x + 1, 0, z), new Vector3(x + 1, 0, z + 1), top, y1, Vector3.right, 0.7f);
+                    near.Wall(new Vector3(x, 0, z), new Vector3(x, 0, z + 1), top, y1, Vector3.left);
+                    far.Wall(new Vector3(x + 1, 0, z), new Vector3(x + 1, 0, z + 1), top, y1, Vector3.right);
                 }
             }
             // door frame trim
-            var trim = B(_darkWood);
+            var trim = B(_trimWood);
             if (alongZ)
             {
-                trim.Box(new Vector3(x, y0, z + 0.4f), new Vector3(x + 0.06f, top, z + 0.6f), 1f, false);
-                trim.Box(new Vector3(x + 0.94f, y0, z + 0.4f), new Vector3(x + 1f, top, z + 0.6f), 1f, false);
-                trim.Box(new Vector3(x, top - 0.06f, z + 0.4f), new Vector3(x + 1f, top, z + 0.6f), 1f, false);
+                trim.Box(new Vector3(x, y0, z + 0.4f), new Vector3(x + 0.06f, top, z + 0.6f), false);
+                trim.Box(new Vector3(x + 0.94f, y0, z + 0.4f), new Vector3(x + 1f, top, z + 0.6f), false);
+                trim.Box(new Vector3(x, top - 0.06f, z + 0.4f), new Vector3(x + 1f, top, z + 0.6f), false);
             }
             else
             {
-                trim.Box(new Vector3(x + 0.4f, y0, z), new Vector3(x + 0.6f, top, z + 0.06f), 1f, false);
-                trim.Box(new Vector3(x + 0.4f, y0, z + 0.94f), new Vector3(x + 0.6f, top, z + 1f), 1f, false);
-                trim.Box(new Vector3(x + 0.4f, top - 0.06f, z), new Vector3(x + 0.6f, top, z + 1f), 1f, false);
+                trim.Box(new Vector3(x + 0.4f, y0, z), new Vector3(x + 0.6f, top, z + 0.06f), false);
+                trim.Box(new Vector3(x + 0.4f, y0, z + 0.94f), new Vector3(x + 0.6f, top, z + 1f), false);
+                trim.Box(new Vector3(x + 0.4f, top - 0.06f, z), new Vector3(x + 0.6f, top, z + 1f), false);
             }
         }
 
         private void Rafters(int s, float y1)
         {
-            var b = B(_darkWood);
+            var b = B(_trimWood);
             for (int z = 2; z < _map.D; z += 3)
             {
                 int start = -1;
@@ -306,7 +311,7 @@ namespace Nachtwache.Game.View
                     if (open && start < 0) start = x;
                     if (!open && start >= 0)
                     {
-                        if (x - start >= 2) b.Box(new Vector3(start, y1 - 0.28f, z + 0.42f), new Vector3(x, y1, z + 0.58f), 1f);
+                        if (x - start >= 2) b.Box(new Vector3(start, y1 - 0.28f, z + 0.42f), new Vector3(x, y1, z + 0.58f));
                         start = -1;
                     }
                 }
@@ -328,17 +333,17 @@ namespace Nachtwache.Game.View
                     float t0 = (float)i / steps, t1 = (float)(i + 1) / steps;
                     float za = Mathf.Lerp(zLow, zHigh, t0), zb = Mathf.Lerp(zLow, zHigh, t1);
                     float top = ylo + (yhi - ylo) * (t0 + t1) * 0.5f + 0.04f;
-                    b.Box(new Vector3(st.X0, ylo, Mathf.Min(za, zb)), new Vector3(st.X1 + 1, top, Mathf.Max(za, zb)), 1f, false);
+                    b.Box(new Vector3(st.X0, ylo, Mathf.Min(za, zb)), new Vector3(st.X1 + 1, top, Mathf.Max(za, zb)), false);
                 }
                 // handrail on one side
-                var rail = B(_darkWood);
+                var rail = B(_trimWood);
                 float rx = st.X1 + 0.92f;
                 for (int i = 0; i <= 5; i++)
                 {
                     float t = i / 5f;
                     float z = Mathf.Lerp(zLow, zHigh, t);
                     float y = ylo + (yhi - ylo) * t;
-                    rail.Box(new Vector3(rx - 0.03f, y, z - 0.03f), new Vector3(rx + 0.03f, y + 0.9f, z + 0.03f), 1f, false);
+                    rail.Box(new Vector3(rx - 0.03f, y, z - 0.03f), new Vector3(rx + 0.03f, y + 0.9f, z + 0.03f), false);
                 }
             }
         }
@@ -398,10 +403,10 @@ namespace Nachtwache.Game.View
             var b = new MeshBuilder();
             float m = 40f;
             // four strips around the footprint – never inside the house (stairwells must stay open)
-            b.Horizontal(-m, -m, _map.W + m, 0, -0.03f, true, 0.25f);
-            b.Horizontal(-m, _map.D, _map.W + m, _map.D + m, -0.03f, true, 0.25f);
-            b.Horizontal(-m, 0, 0, _map.D, -0.03f, true, 0.25f);
-            b.Horizontal(_map.W, 0, _map.W + m, _map.D, -0.03f, true, 0.25f);
+            b.Horizontal(-m, -m, _map.W + m, 0, -0.03f, true);
+            b.Horizontal(-m, _map.D, _map.W + m, _map.D + m, -0.03f, true);
+            b.Horizontal(-m, 0, 0, _map.D, -0.03f, true);
+            b.Horizontal(_map.W, 0, _map.W + m, _map.D, -0.03f, true);
             var g = new GameObject("ground");
             g.transform.SetParent(ext, false);
             g.AddComponent<MeshFilter>().sharedMesh = b.Build("ground");
@@ -412,10 +417,10 @@ namespace Nachtwache.Game.View
             // outer shell so the house reads as a solid block from outside the portal
             var shell = new MeshBuilder();
             float top = GameConst.FloorY(_map.StoreyCount - 1) + GameConst.WallHeight;
-            shell.Wall(new Vector3(0, 0, _map.D), new Vector3(_map.W, 0, _map.D), -0.03f, top, Vector3.forward, 0.5f);
-            shell.Wall(new Vector3(0, 0, 0), new Vector3(_map.W, 0, 0), -0.03f, top, Vector3.back, 0.5f);
-            shell.Wall(new Vector3(0, 0, 0), new Vector3(0, 0, _map.D), -0.03f, top, Vector3.left, 0.5f);
-            shell.Wall(new Vector3(_map.W, 0, 0), new Vector3(_map.W, 0, _map.D), -0.03f, top, Vector3.right, 0.5f);
+            shell.Wall(new Vector3(0, 0, _map.D), new Vector3(_map.W, 0, _map.D), -0.03f, top, Vector3.forward);
+            shell.Wall(new Vector3(0, 0, 0), new Vector3(_map.W, 0, 0), -0.03f, top, Vector3.back);
+            shell.Wall(new Vector3(0, 0, 0), new Vector3(0, 0, _map.D), -0.03f, top, Vector3.left);
+            shell.Wall(new Vector3(_map.W, 0, 0), new Vector3(_map.W, 0, _map.D), -0.03f, top, Vector3.right);
             var sg = new GameObject("shell");
             sg.transform.SetParent(ext, false);
             sg.AddComponent<MeshFilter>().sharedMesh = shell.Build("shell");
@@ -431,7 +436,7 @@ namespace Nachtwache.Game.View
                 cz /= exit.Cells.Length;
                 var stoneMat = _stoneWall;
                 Shapes.Box(ext, stoneMat, new Vector3(cx, -0.03f, cz + 1.2f), new Vector3(3.4f, 0.03f, 1.4f), default, "porch");
-                var bark = Gfx.Lit("bark", new Color(0.12f, 0.1f, 0.09f), Gfx.Wood(), 2f, 0f);
+                var bark = Gfx.Lit("bark", new Color(0.24f, 0.21f, 0.19f), Gfx.Wood(), 0f);
                 var rnd = new System.Random(7);
                 for (int i = 0; i < 14; i++)
                 {

@@ -93,10 +93,10 @@ namespace Nachtwache.Game.Player
             Flashlight = fl.AddComponent<Light>();
             Flashlight.type = LightType.Spot;
             Flashlight.range = 24f;
-            Flashlight.spotAngle = 62f;
-            Flashlight.innerSpotAngle = 38f;
+            Flashlight.spotAngle = 84f; // the outer part is only the weak spill, see Gfx.FlashlightCookie
+            Flashlight.innerSpotAngle = 40f;
             Flashlight.color = new Color(1f, 0.95f, 0.86f);
-            Flashlight.intensity = 3.5f;
+            Flashlight.intensity = 2.6f;
             Flashlight.shadows = g.Settings.ShadowQuality > 0 ? LightShadows.Soft : LightShadows.None;
             Flashlight.shadowStrength = 0.95f;
             Flashlight.shadowBias = 0.02f;
@@ -107,8 +107,8 @@ namespace Nachtwache.Game.Player
             var fill = new GameObject("Fill").AddComponent<Light>();
             fill.transform.SetParent(camGo.transform, false);
             fill.type = LightType.Point;
-            fill.range = 3.5f;
-            fill.intensity = 0.12f * Mathf.Clamp(g.Settings.Brightness, 0.5f, 2f);
+            fill.range = 6f;
+            fill.intensity = 0.3f * Mathf.Clamp(g.Settings.Brightness, 0.5f, 2f);
             fill.color = new Color(0.55f, 0.6f, 0.8f);
             fill.shadows = LightShadows.None;
             fill.renderMode = LightRenderMode.ForceVertex;
@@ -276,7 +276,7 @@ namespace Nachtwache.Game.Player
             bool lightAvailable = me.Battery > 0.01f && alive && !hidden;
             Flashlight.enabled = FlashlightOn && lightAvailable;
             float level = Mathf.Clamp01(me.Battery / 25f);
-            float inten = 3.5f * Mathf.Lerp(0.35f, 1f, level);
+            float inten = 2.6f * Mathf.Lerp(0.35f, 1f, level);
             if (me.Battery < 12f)
             {
                 _flickerT -= dt;
